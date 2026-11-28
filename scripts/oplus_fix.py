@@ -607,6 +607,17 @@ EDITS = [
      "\t\t\td_vpr_e(\"%s: failed to create dl: %s\\n\",\n"
      "\t\t\t\t__func__, dev_name(opp_vdevs[cnt]));\n"
      "\t\t\treturn rc;\n\t\t}\n\t}\n#endif\n"),
+    # video: vb2_queue_init() refuses a queue with neither a lock nor wait_prepare/wait_finish (a
+    # check 6.6 lacks). The two metadata queues had neither: every open of /dev/video32/33 failed
+    # ("vb2q_init: vb2_queue_init failed for type 14", -ENOMEM to the client), so the media stack
+    # fell back to software codecs (laggy playback, camera recording stopping, screen recording
+    # failing). The instance's queue lock for them too, as for its two m2m queues and as the
+    # OnePlus 15's driver does
+    ("vidc/src/msm_vidc_driver.c",
+     "\tq->type = type;\n\tq->io_modes = VB2_MMAP | VB2_DMABUF;\n",
+     "\tif (!q->lock)\t/* op13: 6.18 needs a lock (scripts/oplus_fix.py) */\n"
+     "\t\tq->lock = &inst->ctx_q_lock;\n"
+     "\tq->type = type;\n\tq->io_modes = VB2_MMAP | VB2_DMABUF;\n"),
     # charger v2's chg_err: each call site at most 3 lines per 10 s. Its init works retry every
     # 100 ms until the ADSP's gauge/buck appear (second stage) and printed 2 errors each time, which
     # overwrote pstore's whole 160 KB ring in ~40 s (test-55: the stuck first stage's log lost)
