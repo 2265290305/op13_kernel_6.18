@@ -618,6 +618,32 @@ EDITS = [
      "\tif (!q->lock)\t/* op13: 6.18 needs a lock (scripts/oplus_fix.py) */\n"
      "\t\tq->lock = &inst->ctx_q_lock;\n"
      "\tq->type = type;\n\tq->io_modes = VB2_MMAP | VB2_DMABUF;\n"),
+    # uxmem_opt hands out pages from its pool for UI-critical tasks through
+    # android_vh_alloc_pages_reclaim_bypass, which on 6.18 sits inside __alloc_frozen_pages: the
+    # page must come back frozen (refcount 0), as alloc_pages() sets the reference itself afterwards
+    # and slab keeps its pages frozen. Pool pages that page_pool_fill() got from alloc_pages() still
+    # held theirs (6.6's post_alloc_hook set it, so OnePlus returned them as they were): slab pages
+    # with refcount 1, "BUG: Bad page state ... nonzero _refcount" on every slab free, hundreds per
+    # boot on ColorOS 17, which uses the pool (scripts/oplus_fix.py)
+    ("uxmem_opt.c",
+     "\t\t\t} else {\n\t\t\t\tif (gfp_mask & __GFP_SKIP_KASAN) {\n",
+     "\t\t\t} else {\n"
+     "\t\t\t\t/* op13: 6.18 wants it frozen here (scripts/oplus_fix.py) */\n"
+     "\t\t\t\tset_page_count(page, 0);\n"
+     "\t\t\t\tif (gfp_mask & __GFP_SKIP_KASAN) {\n"),
+    # its kvmalloc hook: since 6.12 android_vh_kvmalloc_node_use_vmalloc gets kvmalloc's own flags,
+    # not 6.6's kmalloc-only copy, so clearing __GFP_DIRECT_RECLAIM for UX tasks also took away the
+    # vmalloc fallback: a UX task's kvmalloc above 8 KB failed whenever no free contiguous block
+    # was there. KGSL's page array (kvcalloc, 37 KB for an 18.5 MB buffer) failed silently in apps'
+    # render threads, which ColorOS 17 makes UX: Vulkan out of device memory, graphics glitches,
+    # black screenshots. As the OnePlus 15's copy (6.12) has it: no flag change (6.18's
+    # kmalloc_gfp_adjust tries kmalloc without direct reclaim anyway) (scripts/oplus_fix.py)
+    ("uxmem_opt.c",
+     "\tif (test_task_ux(current) && (size > UXMEM_POOL_MAX_PAGES * PAGE_SIZE)) {\n"
+     "\t\t*kmalloc_flags &= ~__GFP_DIRECT_RECLAIM;\n\t\t*use_vmalloc = false;\n",
+     "\tif (test_task_ux(current) && (size > UXMEM_POOL_MAX_PAGES * PAGE_SIZE)) {\n"
+     "\t\t/* op13: flags as they are, as the OnePlus 15's (scripts/oplus_fix.py) */\n"
+     "\t\t*use_vmalloc = false;\n"),
     # charger v2's chg_err: each call site at most 3 lines per 10 s. Its init works retry every
     # 100 ms until the ADSP's gauge/buck appear (second stage) and printed 2 errors each time, which
     # overwrote pstore's whole 160 KB ring in ~40 s (test-55: the stuck first stage's log lost)
