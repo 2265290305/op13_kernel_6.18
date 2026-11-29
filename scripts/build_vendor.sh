@@ -521,7 +521,12 @@ SCHED_GROUP="oplus_bsp_sched_assist oplus_bsp_frame_boost oplus_bsp_task_overloa
 	oplus_bsp_schedinfo oplus_bsp_schedtune oplus_bsp_qos_sched oplus_bsp_task_cpustats osml_monitor
 	ua_cpu_ioctl oplus_btuart_ux oplus_wq_dynamic_priority oplus_binder_strategy oplus_locking_strategy
 	oplus_bsp_uxmem_opt oplus_bsp_dynamic_readahead oplus_bsp_dfr_kp_freeze_detect
-	oplus_bsp_dfr_fdleak_check oplus_bsp_hybridswap_zram oplus_lock_torture"
+	oplus_bsp_dfr_fdleak_check oplus_bsp_hybridswap_zram oplus_lock_torture
+	oplus_bsp_geas_system"
+# (GEAS' system module with them: it links against frame_boost (cfbt_update_cx_voting_state) and
+# talks to game_opt through geas_ctrl.h, whose commands differ between the trees (the OnePlus 15's
+# adds UPDATE_CPU_LPM). Its OnePlus 13 build fails in pass 1 only because frame_boost, a Makefile
+# directory, is built after it; the second chances build it once frame_boost is there.)
 SCHED_GROUP=$(echo $SCHED_GROUP)
 SG_ONLY_OP13=
 : > "$W/sg-held.txt"
