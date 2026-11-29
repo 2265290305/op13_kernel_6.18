@@ -2,7 +2,7 @@
 
 An Android common kernel **6.18** port for the **OnePlus 13** (Snapdragon 8 Elite, **SM8750** / `sun`), with the vendor modules rebuilt for 6.18.
 
-> **Status: boots to ColorOS** (test-56, 2026-11-25: the first 6.18 kernel to do so on the OnePlus 13; latest: test-66, 2026-11-28, with the OnePlus 13's own display driver and scheduler modules). Still a test kernel: only run it with `fastboot boot` (see below); nothing here flashes your phone.
+> **Status: boots to ColorOS** (test-56, 2026-11-25: the first 6.18 kernel to do so on the OnePlus 13; latest: test-68, 2026-11-29, with the OnePlus 13's own display, GPU, video and scheduler modules and OnePlus' hybridswap, and no known bugs). Still a test kernel: only run it with `fastboot boot` (see below); nothing here flashes your phone.
 
 | | |
 |:--|:--|
@@ -15,18 +15,21 @@ An Android common kernel **6.18** port for the **OnePlus 13** (Snapdragon 8 Elit
 
 | | |
 |:--|:--|
-| Works | Boot to ColorOS, display and touch, GPU, adb, Wi-Fi, fingerprint (FOD), camera, flashlight and face unlock (test-58) |
+| Works | Boot to ColorOS, display and touch, GPU, adb, Wi-Fi, fingerprint (FOD), camera, flashlight and face unlock (test-58); hardware video encoding and decoding: screen and camera recording, playback, Dolby Vision (test-68) |
 | Display | The OnePlus 13's own display driver with OnePlus' display extension (`display-drivers/oplus/SM8750`, [`scripts/build_display.sh`](scripts/build_display.sh), [`scripts/disp_op13_fix.py`](scripts/disp_op13_fix.py)): `/dev/oplus_display` and `/sys/kernel/oplus_display` are there, brightness and AOD (full-screen AOD too) work (test-66). The OnePlus 15's driver, without the extension, is the build's fallback if it does not build |
-| Known issues | Battery drains faster than on the stock kernel (being looked into) |
+| GPU | KGSL allocates from its own page pools, as the OnePlus 13 builds it ([`scripts/build_tp.sh`](scripts/build_tp.sh) leaves out the options the OnePlus 13's `sun_perf_gpuconf` turns off): through shmem, ColorOS' per-app memory limits refused large GPU buffers, which caused black screenshots and artifacts in Telegram and on the AOD (fixed in test-68) |
+| Video | The OnePlus 13's `msm_vidc` (iris35); its two metadata queues now get the lock 6.18's videobuf2 requires. Without it, every open of `/dev/video32`/`33` failed and Android fell back to software codecs (fixed in test-68) |
+| Memory | OnePlus' hybridswap zram and zram tuning (`oplus_bsp_hybridswap_zram`, `oplus_bsp_zram_opt`) run on the kernel's own zsmalloc instead of OnePlus' fork, and are loaded before the kernel's `zram` so ColorOS gets hybridswap (test-67) |
+| Known issues | None reported on test-68 |
 | Root | KernelSU built in: [BakaSU](https://github.com/Baka-SU/BakaSU), pinned in [`scripts/fetch.sh`](scripts/fetch.sh) (test-59) |
 | Scheduler | WALT, Qualcomm's scheduler and its `walt` CPU governor ([`scripts/build_walt.sh`](scripts/build_walt.sh)), works (test-60), on the OnePlus 13's own scheduler modules (`sched_assist` and its group: built test-62, booting test-64 once ported to 6.18's delayed dequeue of sleeping tasks, [`scripts/oplus_fix.py`](scripts/oplus_fix.py)), with OnePlus' CPU close loop (test-61): only `boot-full` loads them; without them the vendor's switch to `walt` gets `schedutil` |
-| Not built | OnePlus' zsmalloc fork and what uses it (hybridswap, zram tuning: its page-migration code predates 6.17's rework), GEAS (needs OnePlus' hooks in the SoC's memlat/bwmon), and modules OnePlus has not published |
+| Not built | OnePlus' zsmalloc fork (its page-migration code predates 6.17's rework; replaced by the kernel's own, see Memory), GEAS's system part (`oplus_bsp_geas_system`: needs OnePlus' hooks in the SoC's memlat/bwmon), and modules OnePlus has not published |
 
 Each release's notes say what changed and what is known to be broken.
 
 ## How it works
 
-A 6.6 kernel's vendor modules cannot load on 6.18, so the port is mostly about the modules (712 of them, every versioned import checked against its provider at build time):
+A 6.6 kernel's vendor modules cannot load on 6.18, so the port is mostly about the modules (716 of them, every versioned import checked against its provider at build time):
 
 1. **Kernel** — Google's ACK 6.18 with the edits the vendor drivers need ([`tools/prep_common.sh`](tools/prep_common.sh): vendor hooks they call, behaviour of 6.6 they rely on, boot diagnostics) and `gki_defconfig` plus a few options ([`tools/config_gki.sh`](tools/config_gki.sh)).
 2. **SoC drivers** — clocks, pinctrl, interconnects, RPMh, SMMU, UFS, USB, PCIe, … from OnePlus' SM8850 (OnePlus 15) kernel tree, which also carries the SM8750 `sun` target, with the Xiaomi 13 port's 6.12 → 6.18 adaptation ([`scripts/build_soc.sh`](scripts/build_soc.sh), [`configs/op13_overrides.bzl`](configs/op13_overrides.bzl)).
