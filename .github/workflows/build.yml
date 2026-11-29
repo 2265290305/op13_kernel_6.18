@@ -3,7 +3,15 @@ name: build
 on:
   push:
     branches: [main]
-    paths-ignore: ['README.md', 'LICENSE']
+    # files the build does not read: docs, repo settings and the phone-side helpers (a push that
+    # changes only these builds nothing; one that also changes anything else builds as usual)
+    paths-ignore:
+      - '**.md'
+      - 'LICENSE'
+      - '.gitignore'
+      - '.gitattributes'
+      - 'tools/heat.sh'
+      - 'tools/remote_payload.py'
   workflow_dispatch:
 
 concurrency:
