@@ -17,6 +17,16 @@ op13_overrides_config = {
     "CONFIG_OPLUS_FEATURE_STANDBY_NETLINK_CLOCK": "y",
     "CONFIG_OPLUS_FEATURE_STANDBY_NETLINK_REGULATOR": "y",
     "CONFIG_OPLUS_FEATURE_STANDBY_NETLINK_SMP2P": "y",
+    # GEAS (OnePlus' frame-driven DDR/LLCC voting) hooks in the SoC's bwmon and memlat, as OnePlus'
+    # canoe_perf.bzl has them and its Bazel builds always pass them to those two (dcvs/modules.bzl's
+    # copts, which the reference's Kbuild drops as OnePlus-only): bwmon exports
+    # init_geas_with_bwmon and memlat geas_update_memlat_params, which oplus_bsp_geas_system links
+    # against. bwmon's struct hwmon_node then has GEAS' part, as GEAS sees it (it reads bwmon.h
+    # with the same option on, device/op13/oplus-features.config); its header
+    # <linux/bwmon_geas.h> is linked in by scripts/build_soc.sh
+    "CONFIG_OPLUS_FEATURE_GEAS": "m",
+    "CONFIG_OPLUS_FEATURE_GEAS_FDRIVE": "m",
+    "CONFIG_OPLUS_FEATURE_GEAS_MEMLAT": "m",
     # NOT CONFIG_MSM_TMECOM_QMP: that tmecom-intf is the reference's copy of Xiaomi's 5.15 one, for
     # its SM8550 ICE step (off on sun, scripts/soc_fix.py). On, it also reaches the techpacks'
     # configuration, where tz_log then wants tmelog_process_request, which only securemsm's own
