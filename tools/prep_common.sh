@@ -760,6 +760,26 @@ PY2
 	echo "sysctl: tables end at their { } sentinel, as in 6.6"
 fi
 
+# shmem_file() exported: 6.18 LTS made it a function of mm/shmem.c (it was inline in shmem_fs.h),
+# and arm64's arch_calc_vm_flag_bits() -- inline in <asm/mman.h>, the MTE check every module that
+# includes <linux/mman.h> may reach -- calls it. Unexported, those modules no longer link
+# (test-72's first build: qcom-hv-haptics, "shmem_file" undefined). Kernels with the inline one
+# have nothing to export.
+SM=$C/mm/shmem.c
+if grep -q '^bool shmem_file(struct file \*file)$' $SM && ! grep -q 'EXPORT_SYMBOL_GPL(shmem_file);' $SM; then
+	python3 -I - "$SM" <<'PY2'
+import sys
+p = sys.argv[1]
+t = open(p).read()
+old = ("\treturn file && file_inode(file)->i_fop == &shmem_file_operations;\n}\n")
+new = old + "EXPORT_SYMBOL_GPL(shmem_file);\t/* op13: tools/prep_common.sh */\n"
+assert t.count(old) == 1, "shmem_file"
+open(p, "w").write(t.replace(old, new, 1))
+PY2
+	grep -q 'EXPORT_SYMBOL_GPL(shmem_file);' $SM || { echo "shmem_file export: edit failed"; exit 1; }
+	echo "shmem_file: exported"
+fi
+
 # A NAPI context that was never added (napi->dev NULL) is deleted or disabled as in 6.6: nothing to
 # do. 6.18 takes the device's instance lock first (netdev_lock(napi->dev)), so the same call is a
 # NULL dereference. IPA deletes the TX NAPI of every producer pipe it tears down, added or not: the

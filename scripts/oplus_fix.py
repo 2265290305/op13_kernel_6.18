@@ -686,6 +686,14 @@ EDITS = [
     # hung task detector reported it every 2 minutes and it counted in the load average (test-70).
     # Interruptible, as OnePlus' later copy of the same loop (oplus_slc/osml.c) idles; a kthread gets
     # no signals, so nothing else wakes it
+    # mm_osvelte keeps its own per-task flags in free PF_ bits. 6.18 LTS took 0x00800000 for
+    # PF_NO_NOTIFY_SIGNAL (no_notify_signal_save()), so PF__HOLE__00800000 is gone (test-72's first
+    # build: mm_osvelte and the four modules that need it did not build) -- and sharing the bit
+    # would set and clear the kernel's flag. Its boost flag moves to 0x40000000, the one free bit
+    # left: 0x01000000 and 0x02000000 are its other two (PF_SHRINK_ANON shared with hybridswap)
+    ("mm_osvelte/common.h",
+     "#define PF_MEMALLOC_BOOST\tPF__HOLE__00800000\n",
+     "#define PF_MEMALLOC_BOOST\tPF__HOLE__40000000\t/* op13: 0x00800000 is the kernel's in 6.18 LTS (scripts/oplus_fix.py) */\n"),
     ("osml_monitor/osml_monitor.c",
      "\t\tif (!osml_enable) {\n\t\t\tset_current_state(TASK_UNINTERRUPTIBLE);\n",
      "\t\tif (!osml_enable) {\n\t\t\tset_current_state(TASK_INTERRUPTIBLE);\t/* op13 (scripts/oplus_fix.py) */\n"),
