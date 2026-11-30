@@ -79,6 +79,18 @@ EDITS = [
     ("drivers/soc/qcom/qti_dmof_scmi.c",
      "\t\twait_event_killable(fds->waitq[cpu], per_cpu(need_ack, cpu));\n",
      "\t\twait_event_idle(fds->waitq[cpu], per_cpu(need_ack, cpu));\t/* op13 (scripts/soc_fix.py) */\n"),
+    # 6.18 LTS moved the Michael MIC (TKIP) from mac80211 into cfg80211: net/mac80211/michael.[ch]
+    # are gone, net/wireless/michael-mic.c exports michael_mic() (include/linux/ieee80211.h), as the
+    # kernel's own Makefiles build it. The SoC repo's lists of the two modules' sources follow (its
+    # copies of the kernel files, and the modules' sources): "No rule to make target
+    # 'net/mac80211/michael.o'" stopped every SoC module (test-72's first build)
+    ("common_sources.bzl", '    "net/mac80211/michael.c",\n    "net/mac80211/michael.h",\n', ""),
+    ("common_sources.bzl", '    "net/wireless/pmsr.c",\n',
+     '    "net/wireless/michael-mic.c",\n    "net/wireless/pmsr.c",\n'),
+    ("net/mac80211/modules.bzl",
+     '            "net/mac80211/michael.c",\n            "net/mac80211/michael.h",\n', ""),
+    ("net/wireless/modules.bzl", '            "net/wireless/pmsr.c",\n',
+     '            "net/wireless/michael-mic.c",\n            "net/wireless/pmsr.c",\n'),
     # 6.18's blk-crypto calls the standard key type RAW
     ("drivers/mmc/host/cqhci-crypto.c", "profile->key_types_supported = BLK_CRYPTO_KEY_TYPE_STANDARD;",
      "profile->key_types_supported = BLK_CRYPTO_KEY_TYPE_RAW;"),
@@ -100,12 +112,13 @@ def main(argv):
     for rel, old, new in EDITS:
         path = os.path.join(soc, rel)
         text = open(path, encoding="utf-8", errors="surrogateescape").read()
-        if new in text:
+        # (made already: the new text is there; for a removal, the old text is gone)
+        if new and new in text:
             continue
         if old in text:
             open(path, "w", encoding="utf-8", errors="surrogateescape", newline="").write(text.replace(old, new))
             n += 1
-        elif new not in text:
+        elif new:
             print(f"soc_fix: {rel}: text to change not found", file=sys.stderr)
             return 1
     # the generic 6.18 API rules, on the files that need them only
