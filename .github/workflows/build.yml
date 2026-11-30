@@ -44,8 +44,9 @@ jobs:
 
       - name: Host packages
         run: |
-          # LLVM 22 from apt.llvm.org: the major Android builds android17-6.18 with (its pinned
-          # clang-r584948c is 22.0.1, build.config.constants); Ubuntu 24.04 only has up to 19, and
+          # LLVM 22 from apt.llvm.org: the major Android built android17-6.18 with (its pinned
+          # clang-r584948c is 22.0.1; the LTS branch moved to r596125, build.config.constants -- the
+          # kernel builds with either, and every module is ours); Ubuntu 24.04 only has up to 19, and
           # googlesource serves the r584948c archive too slowly for every run (a54c64a)
           curl -fsSL https://apt.llvm.org/llvm-snapshot.gpg.key | sudo tee /etc/apt/trusted.gpg.d/apt.llvm.org.asc > /dev/null
           echo "deb http://apt.llvm.org/noble/ llvm-toolchain-noble-22 main" | sudo tee /etc/apt/sources.list.d/llvm-22.list > /dev/null

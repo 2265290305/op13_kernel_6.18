@@ -31,9 +31,13 @@ if ! grep -q 'k618: the old netlink checks' $SE; then
 	echo "netlink extended permissions off"
 fi
 
-# vendor SMMU fault handlers on domains that already carry the DMA API's cookie
+# vendor SMMU fault handlers on domains that already carry the DMA API's cookie. Only where the
+# handler shares the cookie's union (IOMMU_COOKIE_FAULT_HANDLER): android17-6.18-lts keeps it in
+# fields of its own and report_iommu_fault() calls it whenever one is set -- nothing to do there
 IO=$C/drivers/iommu/iommu.c
-if ! grep -q 'k618: the handler of a domain' $IO; then
+if ! grep -q 'IOMMU_COOKIE_FAULT_HANDLER' $IO; then
+	echo "iommu: the fault handler has its own fields here: nothing to change"
+elif ! grep -q 'k618: the handler of a domain' $IO; then
 	perl -0pi -e 's#\tif \(WARN_ON\(!domain \|\| domain->cookie_type != IOMMU_COOKIE_NONE\)\)\n\t\treturn;\n\n\tdomain->cookie_type = IOMMU_COOKIE_FAULT_HANDLER;#\tif (WARN_ON(!domain))\n\t\treturn;\n\n\t/*\n\t * k618: the handler of a domain that already carries a cookie (the DMA API\x27s, for every\n\t * vendor driver that asks for its device\x27s domain) goes into the Android vendor data;\n\t * report_iommu_fault() looks there too\n\t */\n\tif (domain->cookie_type != IOMMU_COOKIE_NONE) {\n\t\tdomain->android_vendor_data1[0] = (u64)(uintptr_t)handler;\n\t\tdomain->android_vendor_data1[1] = (u64)(uintptr_t)token;\n\t\treturn;\n\t}\n\n\tdomain->cookie_type = IOMMU_COOKIE_FAULT_HANDLER;#' $IO
 	perl -0pi -e 's#(static void iommu_domain_init\(struct iommu_domain \*domain, unsigned int type,\n\t\t\t      const struct iommu_ops \*ops\)\n\{\n)#$1\tandroid_init_vendor_data(domain, 1);\t/* k618: no stale fault handler in a new domain */\n#' $IO
 	perl -0pi -e 's#\tif \(domain->cookie_type == IOMMU_COOKIE_FAULT_HANDLER &&\n\t    domain->handler\)\n\t\tret = domain->handler\(domain, dev, iova, flags,\n\t\t\t\t\t\tdomain->handler_token\);\n#\tif (domain->cookie_type == IOMMU_COOKIE_FAULT_HANDLER &&\n\t    domain->handler)\n\t\tret = domain->handler(domain, dev, iova, flags,\n\t\t\t\t\t\tdomain->handler_token);\n\telse if (domain->android_vendor_data1[0])\t/* k618, see iommu_set_fault_handler() */\n\t\tret = ((iommu_fault_handler_t)(uintptr_t)domain->android_vendor_data1[0])(\n\t\t\tdomain, dev, iova, flags,\n\t\t\t(void *)(uintptr_t)domain->android_vendor_data1[1]);\n#' $IO
@@ -672,17 +676,17 @@ fi
 OB=$C/drivers/of/base.c
 if ! grep -q 'op13: the stock SM8750 DT' $OB; then
 	python3 -I - "$OB" <<'PY2'
-import sys
+import re, sys
 p = sys.argv[1]
 t = open(p).read()
-old = ("	IS_ENABLED(CONFIG_SPARC) || \\\n"
-       "	of_find_compatible_node(NULL, NULL, \"coreboot\") \\\n)\n")
-new = ("	IS_ENABLED(CONFIG_SPARC) || \\\n"
-       "	of_find_compatible_node(NULL, NULL, \"coreboot\") || \\\n"
-       "	/* op13: the stock SM8750 DT (tools/prep_common.sh) */ \\\n"
-       "	of_machine_is_compatible(\"qcom,sun\") \\\n)\n")
-assert t.count(old) == 1, "EXCLUDED_DEFAULT_CELLS_PLATFORMS"
-open(p, "w").write(t.replace(old, new, 1))
+# the list's last condition (6.18.32: of_find_compatible_node(... "coreboot"); the LTS:
+# of_coreboot_present()) gets the SM8750 after it
+rx = re.compile(r"(#define EXCLUDED_DEFAULT_CELLS_PLATFORMS \( \\\n(?:\t[^\n]*\\\n)*?)(\t[^\n]*?) \\\n\)\n")
+new = (r"\1\2 || \\\n\t/* op13: the stock SM8750 DT (tools/prep_common.sh) */ \\\n"
+       r'\tof_machine_is_compatible("qcom,sun") \\\n)\n')
+t, n = rx.subn(new, t, count=1)
+assert n == 1, "EXCLUDED_DEFAULT_CELLS_PLATFORMS"
+open(p, "w").write(t)
 PY2
 	grep -q 'op13: the stock SM8750 DT' $OB || { echo "of cells: edit failed"; exit 1; }
 	echo "of cells: the SM8750 on the excluded list"
