@@ -881,7 +881,12 @@ def sweep(top):
             if not fn.endswith(".c"):
                 continue
             path = os.path.join(dp, fn)
+            # regular files only: OnePlus' tree has dangling .c links (charger/bazel/v1)
+            if not os.path.isfile(path):
+                continue
             text = open(path, encoding="utf-8", errors="surrogateescape").read()
+            if "proc_mkdir" not in text:
+                continue
             new = text
             for rx, repl in SWEEPS:
                 new = rx.sub(repl, new)
