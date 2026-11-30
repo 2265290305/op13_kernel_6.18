@@ -3,6 +3,7 @@
 name, wherever the file is in that copy. Idempotent."""
 
 import os
+import re
 import sys
 
 # (file name, old, new)
@@ -644,6 +645,50 @@ EDITS = [
      "\tif (test_task_ux(current) && (size > UXMEM_POOL_MAX_PAGES * PAGE_SIZE)) {\n"
      "\t\t/* op13: flags as they are, as the OnePlus 15's (scripts/oplus_fix.py) */\n"
      "\t\t*use_vmalloc = false;\n"),
+    # GEAS' per-bwmon sysctl directory (/proc/sys/geas/<bwmon>/: frame_drive, sec_voting_enhanced,
+    # cur_ib, cur_ab): 6.18's register_sysctl() is register_sysctl_sz(..., ARRAY_SIZE(table)), and the
+    # table is struct hwmon_node_ext's 30-entry array holding 4: the empty entries failed the check
+    # ("sysctl table check failed: ... procname is null", test-70) and nothing was registered.
+    # Registered with the 4 it holds
+    ("geas_sysctrl.c",
+     "\tregister_sysctl(sysctrl_dir, bwmon_ext->geas_table);\n",
+     "\t/* op13: 6.18 counts the array, not to a sentinel (scripts/oplus_fix.py) */\n"
+     "\tregister_sysctl_sz(sysctrl_dir, bwmon_ext->geas_table, ARRAY_SIZE(geas_table));\n"),
+    # (its self-test table's empty terminator would fail the same check: 6.18 has no sentinels)
+    ("geas_sysctrl.c",
+     "\t},\n\t{},\n};\n\nvoid geas_init_proc(void)",
+     "\t},\n};\n\nvoid geas_init_proc(void)"),
+    # schedinfo's hot-thread cache: a constructor that only zeroes the object, and every allocation
+    # is kmem_cache_zalloc() -- a constructor with __GFP_ZERO WARNs in new_slab() (slub.c:3381,
+    # from the tick, test-70). The objects come out zeroed either way: no constructor
+    ("osi_hotthread.c",
+     "\t\t\tSLAB_PANIC|SLAB_ACCOUNT, init_hot_thread_struct);\n",
+     "\t\t\tSLAB_PANIC|SLAB_ACCOUNT, NULL);\t/* op13: zalloc'd (scripts/oplus_fix.py) */\n"),
+    ("osi_hotthread.c",
+     "static void init_hot_thread_struct(void *ptr)\n",
+     "static void __maybe_unused init_hot_thread_struct(void *ptr)\n"),
+    # sysfs refuses world-writable attributes: it WARNed and made this one 0664 (test-70). 0664 as
+    # it ends up anyway, without the warning
+    ("oplus_sync_fence.c",
+     "\t\t\t.mode = S_IRUGO | S_IWUGO, /*0666*/\n",
+     "\t\t\t.mode = S_IRUGO | S_IWUSR | S_IWGRP, /* op13: 0664, as sysfs makes it (scripts/oplus_fix.py) */\n"),
+    # Qualcomm's Wi-Fi platform driver powers the chip at probe but requests its SOL interrupt only
+    # once the firmware's QMI service arrives: the power-on's enable_irq_wake() found no IRQ yet and
+    # was skipped, so the first power-off (after calibration) disabled a wake never enabled --
+    # "Unbalanced IRQ 418 wake disable" WARN (test-70). The IRQ is armed for wake when it is
+    # requested with the chip already on, as power-on would have done
+    ("cnss2/main.c",
+     "\t\tcnss_pr_err(\"Failed to request device SOL IRQ, err = %d\\n\", ret);\n\t\tgoto free_gpio;\n\t}\n\n\treturn 0;\n",
+     "\t\tcnss_pr_err(\"Failed to request device SOL IRQ, err = %d\\n\", ret);\n\t\tgoto free_gpio;\n\t}\n\n"
+     "\t/* op13: on already: armed as cnss_power_on_device() would have (scripts/oplus_fix.py) */\n"
+     "\tif (plat_priv->powered_on)\n\t\tcnss_enable_dev_sol_irq(plat_priv);\n\n\treturn 0;\n"),
+    # osml_monitor's polling thread idles in an uninterruptible sleep while monitoring is off: the
+    # hung task detector reported it every 2 minutes and it counted in the load average (test-70).
+    # Interruptible, as OnePlus' later copy of the same loop (oplus_slc/osml.c) idles; a kthread gets
+    # no signals, so nothing else wakes it
+    ("osml_monitor/osml_monitor.c",
+     "\t\tif (!osml_enable) {\n\t\t\tset_current_state(TASK_UNINTERRUPTIBLE);\n",
+     "\t\tif (!osml_enable) {\n\t\t\tset_current_state(TASK_INTERRUPTIBLE);\t/* op13 (scripts/oplus_fix.py) */\n"),
     # charger v2's chg_err: each call site at most 3 lines per 10 s. Its init works retry every
     # 100 ms until the ADSP's gauge/buck appear (second stage) and printed 2 errors each time, which
     # overwrote pstore's whole 160 KB ring in ~40 s (test-55: the stuck first stage's log lost)
@@ -819,8 +864,35 @@ EDITS = [
 ]
 
 
-def main(argv):
+# Every source: the top-level /proc directories OnePlus' modules share (/proc/oplus_mem, and
+# /proc/task_info under the names task_sched, task_cpustats and task_load give it) through the
+# kernel's op13_proc_mkdir_shared() (tools/prep_common.sh): the one there already instead of a
+# second proc_mkdir() that WARNs (test-70: 6 backtraces a boot) and returns NULL
+SWEEPS = [
+    (re.compile(r'\bproc_mkdir\(\s*("oplus_mem"|"task_info"|SCHED_INFO_DIR|TASK_CPUSTATS_FILE|RUNTIME_DIR)\s*,\s*NULL\s*\)'),
+     r"op13_proc_mkdir_shared(\1)"),
+]
+
+
+def sweep(top):
     n = 0
+    for dp, _dn, fns in os.walk(top):
+        for fn in fns:
+            if not fn.endswith(".c"):
+                continue
+            path = os.path.join(dp, fn)
+            text = open(path, encoding="utf-8", errors="surrogateescape").read()
+            new = text
+            for rx, repl in SWEEPS:
+                new = rx.sub(repl, new)
+            if new != text:
+                open(path, "w", encoding="utf-8", errors="surrogateescape", newline="").write(new)
+                n += 1
+    return n
+
+
+def main(argv):
+    n = sweep(argv[1])
     for dp, _dn, fns in os.walk(argv[1]):
         for edit in EDITS:
             name, old, new = edit[:3]

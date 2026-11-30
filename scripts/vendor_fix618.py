@@ -11,6 +11,7 @@ every .c/.h under the directories. Each rule is a kernel change between 6.6 and 
   asm/unaligned.h        moved to linux/unaligned.h (6.12)
   strlcpy                removed (6.8): strscpy
   pwm_apply_state        pwm_apply_might_sleep (6.8)
+  kthread workers        kthread_create_worker() no longer starts the thread (6.13): kthread_run_worker()
   DAI formats            SND_SOC_DAIFMT_CB{S,M}_CF{S,M} -> CB{C,P}_CF{C,P} (6.x)
   ANDROID_KABI           the reserved fields are __kabi_reservedN in 6.18's android_kabi.h
   no_llseek              removed (6.12): a NULL .llseek is the same
@@ -132,6 +133,10 @@ RULES = [
 		"#ifdef CONFIG_ZPOOL\n#include <linux/zpool.h>\n#endif"),
 	("strlcpy", re.compile(r"\bstrlcpy\s*\("), "strscpy("),
 	("pwm_apply_state", re.compile(r"\bpwm_apply_state\s*\("), "pwm_apply_might_sleep("),
+	# kthread_create_worker() no longer starts its thread (6.13): kthread_run_worker() does, as the old
+	# one did. Unstarted, the worker sits in an uninterruptible sleep until its first work, and the
+	# hung task detector reports it every 2 minutes (test-70)
+	("kthread_run_worker", re.compile(r"\bkthread_create_worker(_on_cpu)?\s*\("), r"kthread_run_worker\1("),
 	("ANDROID_KABI", re.compile(r"\bandroid_kabi_reserved(\d+)\b"), r"__kabi_reserved\1"),
 	# the legacy GPIO direction flags (6.x): GPIOF_IN, GPIOF_OUT_INIT_LOW
 	("GPIOF", re.compile(r"\bGPIOF_DIR_IN\b"), "GPIOF_IN"),

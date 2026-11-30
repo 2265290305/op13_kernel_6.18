@@ -14,6 +14,14 @@ EDITS = [
     ("walt_halt.c",
      "\t\tnext = pick_task(rq);\n",
      "\t\tnext = pick_task(rq, rf);\t/* op13: 6.18 (scripts/walt_fix.py) */\n"),
+    # 6.16 removed CONFIG_SCHED_DEBUG and made the rq clock checks unconditional: orf has to carry
+    # RQCF_UPDATED always, or a second migration after switching back to the dying rq trips
+    # assert_clock_updated() in dequeue_task() (WARN at sched.h:1726, test-70's dmesg)
+    ("walt_halt.c",
+     "#ifdef CONFIG_SCHED_DEBUG\n\t/* note the clock update in orf */\n"
+     "\torf.clock_update_flags |= RQCF_UPDATED;\n#endif\n",
+     "\t/* note the clock update in orf: 6.16+ always (scripts/walt_fix.py) */\n"
+     "\torf.clock_update_flags |= RQCF_UPDATED;\n"),
     # 6.18's struct binder_transaction has no need_reply: a transaction that waits for a reply is one
     # that is neither one-way nor itself a reply
     ("walt_cfs.c",

@@ -56,6 +56,22 @@ EDITS = [
      "\t/* op13: no Xiaomi UFS nodes (scripts/soc_fix.py) */\n"),
     ("drivers/ufs/host/ufs-qcom.c", "\n\tk618_ufs_mi_remove(hba);\n\tufshcd_remove(hba);",
      "\n\tufshcd_remove(hba);\t/* op13: no Xiaomi UFS nodes */"),
+    # a failed SPMI transaction: Qualcomm's copy adds a WARN_ON(1) backtrace to the error line. The
+    # stock DT describes a PMIC at SID 0xd the OnePlus 13 does not have: its probe fails reading the
+    # revision (-EIO, as on the stock kernel) and the backtrace came with it every boot (test-70).
+    # The error line stays
+    ("drivers/spmi/spmi-pmic-arb.c",
+     "\t\t\t\t\t__func__, sid, addr, status, offset);\n\t\t\t\tWARN_ON(1);\n\t\t\t\treturn -EIO;\n",
+     "\t\t\t\t\t__func__, sid, addr, status, offset);\n"
+     "\t\t\t\t/* op13: the error line is enough (scripts/soc_fix.py) */\n\t\t\t\treturn -EIO;\n"),
+    # an SMC that TrustZone parks on a wait queue: the thread waits until TrustZone wakes it, which
+    # for si_core's ADCI thread (a thread lent to TrustZone) is whenever TrustZone has work for it --
+    # possibly never. Uninterruptible, it was reported as hung every 2 minutes and kept the load
+    # average 1 higher (test-70); TASK_IDLE is the same wait without either
+    ("drivers/firmware/qcom/qcom_scm-smc.c",
+     "\t\t\t\twait_for_completion(wq);\n\t\t\t\tfill_wq_resume_args(smc, smc_call_ctx);\n",
+     "\t\t\t\twait_for_completion_state(wq, TASK_IDLE);\t/* op13 (scripts/soc_fix.py) */\n"
+     "\t\t\t\tfill_wq_resume_args(smc, smc_call_ctx);\n"),
     # 6.18's blk-crypto calls the standard key type RAW
     ("drivers/mmc/host/cqhci-crypto.c", "profile->key_types_supported = BLK_CRYPTO_KEY_TYPE_STANDARD;",
      "profile->key_types_supported = BLK_CRYPTO_KEY_TYPE_RAW;"),

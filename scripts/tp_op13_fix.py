@@ -226,6 +226,21 @@ EDITS = [
      "\tif (blob->length != prop_node->prop_blob_sz) {\n"
      "\t\tDRM_ERROR(\"invalid blob len %zd exp %d feature %d\\n\",\n"
      "\t\t    blob->length, prop_node->prop_blob_sz, prop_node->feature);\n"),
+    # gpu_as_op13() takes the CLX table out (the phone's GMU firmware hung on it) but leaves the CLX
+    # feature on: KGSL then WARNed every boot before turning CLX off (adreno_gen8_hfi.c:658,
+    # test-70). The same outcome without the warning
+    # kthread_create_worker() no longer starts its thread (6.13; scripts/vendor_fix618.py has the same
+    # rule for the other drivers): KGSL's devfreq-notify and cooling workers sat unstarted in an
+    # uninterruptible sleep until their first work, reported as hung every 2 minutes (test-70)
+    ("graphics-kernel/kgsl_pwrscale.c",
+     'kthread_create_worker(0, "kgsl_devfreq_notifier");',
+     'kthread_run_worker(0, "kgsl_devfreq_notifier");\t/* op13: 6.13+ */'),
+    ("graphics-kernel/kgsl_pwrctrl.c",
+     'kthread_create_worker(0, "kgsl_cooling_worker");',
+     'kthread_run_worker(0, "kgsl_cooling_worker");\t/* op13: 6.13+ */'),
+    ("graphics-kernel/adreno_gen8_hfi.c",
+     "\tif (WARN_ON(!gen8_core->clx_tbl)) {\n",
+     "\tif (!gen8_core->clx_tbl) {\t/* op13: no CLX table (scripts/tp_op13_fix.py) */\n"),
     ("graphics-kernel/adreno_hfi.h",
      "\tu32 gmu_context_queue_addr;\n\tu32 dcvs_profile_addr;\n} __packed;",
      "\tu32 gmu_context_queue_addr;\n\t/* op13: no dcvs_profile_addr (SM8750 GMU firmware) */\n} __packed;"),

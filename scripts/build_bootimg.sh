@@ -88,7 +88,16 @@ done
 # them (test-15: the same forced reset kept the log of the image without our modules and lost the
 # full image's); its download_mode=0 even turns dump mode on until it probes. Without it the
 # bootloader's own setting stands, as in the image without modules. Nothing depends on it.
-for d in qcom-dload-mode; do rm -f "$K/$d.ko"; done
+# Also the SoC's GPU governors (governor_msm_adreno_tz, governor_gpubw_mon): KGSL (the OnePlus 15's)
+# registers its own copies of both, built from its own headers (env.sh's soc_autoconf keeps those
+# options from it). Loaded first, the SoC's took the name "msm-adreno-tz", KGSL's registration
+# failed with -EINVAL and KGSL turned GPU frequency scaling off ("Failed to add adreno tz governor:
+# -22", test-70). Nothing else uses them.
+# And qcom_dynamic_ramoops: all it does is register a "ramoops" device from the DT's ramoops-region,
+# and the built-in ramoops (op13_ramoops= / ramoops.* on the command line, prep_common.sh) has that
+# device from the start: "cannot create duplicate filename '/devices/platform/ramoops'" and its
+# probe failed every boot (test-70). Nothing depends on it.
+for d in qcom-dload-mode governor_msm_adreno_tz governor_gpubw_mon qcom_dynamic_ramoops; do rm -f "$K/$d.ko"; done
 # modules the boot cannot do without: a techpack that failed to link leaves them out without stopping
 # its build (test-26 lost securemsm and msm_drm that way, and with them KeyMint and the display);
 # dwc3-msm and usb_f_gsi: USB, adb

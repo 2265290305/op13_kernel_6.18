@@ -661,6 +661,69 @@ PY
 	echo "of_match_bus: nodes without #address-cells inherit their parents' cells again"
 fi
 
+# Missing #address-cells / #size-cells, inherited from the parents: 6.18 WARNs once each ("Missing
+# '#address-cells' in /firmware", "Missing '#size-cells' in /soc/pcie@1c00000/pcie0_rp", test-70)
+# and asks for such platforms to be added to its excluded list. The phone's DT is the stock one in
+# vendor_boot (not ours to change), and of_match_bus above relies on that inheritance: the SM8750
+# ("qcom,sun") on the list. The cells used are the same either way.
+OB=$C/drivers/of/base.c
+if ! grep -q 'op13: the stock SM8750 DT' $OB; then
+	python3 -I - "$OB" <<'PY2'
+import sys
+p = sys.argv[1]
+t = open(p).read()
+old = ("	IS_ENABLED(CONFIG_SPARC) || \\\n"
+       "	of_find_compatible_node(NULL, NULL, \"coreboot\") \\\n)\n")
+new = ("	IS_ENABLED(CONFIG_SPARC) || \\\n"
+       "	of_find_compatible_node(NULL, NULL, \"coreboot\") || \\\n"
+       "	/* op13: the stock SM8750 DT (tools/prep_common.sh) */ \\\n"
+       "	of_machine_is_compatible(\"qcom,sun\") \\\n)\n")
+assert t.count(old) == 1, "EXCLUDED_DEFAULT_CELLS_PLATFORMS"
+open(p, "w").write(t.replace(old, new, 1))
+PY2
+	grep -q 'op13: the stock SM8750 DT' $OB || { echo "of cells: edit failed"; exit 1; }
+	echo "of cells: the SM8750 on the excluded list"
+fi
+
+# /proc/oplus_mem and /proc/task_info are directories a dozen OnePlus modules share: each calls
+# proc_mkdir(name, NULL), and every one after the first got a "proc_dir_entry '/proc/oplus_mem'
+# already registered" WARN with a backtrace (6 in test-70's boot) before falling back to
+# "oplus_mem/<entry>" paths -- 6.6 warned the same. op13_proc_mkdir_shared(name): the top-level
+# directory that is there already, or a new one; scripts/oplus_fix.py has those modules call it.
+# Their entries end up where they did.
+PG=$C/fs/proc/generic.c
+PH=$C/include/linux/proc_fs.h
+if ! grep -q 'op13_proc_mkdir_shared' $PG; then
+	python3 -I - "$PG" "$PH" <<'PY2'
+import sys
+pg, ph = sys.argv[1], sys.argv[2]
+t = open(pg).read()
+old = "EXPORT_SYMBOL(proc_mkdir);\n"
+new = (old + "\n/* op13: a top-level directory several modules share, the one there already or a new one\n"
+       " * (tools/prep_common.sh) */\n"
+       "struct proc_dir_entry *op13_proc_mkdir_shared(const char *name)\n{\n"
+       "\tstruct proc_dir_entry *de;\n\n"
+       "\tread_lock(&proc_subdir_lock);\n"
+       "\tde = pde_subdir_find(&proc_root, name, strlen(name));\n"
+       "\tread_unlock(&proc_subdir_lock);\n"
+       "\tif (de && S_ISDIR(de->mode))\n\t\treturn de;\n"
+       "\treturn proc_mkdir(name, NULL);\n}\n"
+       "EXPORT_SYMBOL_GPL(op13_proc_mkdir_shared);\n")
+assert t.count(old) == 1, "proc_mkdir export"
+open(pg, "w").write(t.replace(old, new, 1))
+t = open(ph).read()
+old1 = "extern struct proc_dir_entry *proc_mkdir(const char *, struct proc_dir_entry *);\n"
+new1 = old1 + "extern struct proc_dir_entry *op13_proc_mkdir_shared(const char *);\t/* op13 */\n"
+old2 = ("static inline struct proc_dir_entry *proc_mkdir(const char *name,\n"
+        "\tstruct proc_dir_entry *parent) {return NULL;}\n")
+new2 = old2 + "static inline struct proc_dir_entry *op13_proc_mkdir_shared(const char *name) { return NULL; }\n"
+assert t.count(old1) == 1 and t.count(old2) == 1, "proc_fs.h"
+open(ph, "w").write(t.replace(old1, new1, 1).replace(old2, new2, 1))
+PY2
+	grep -q 'op13_proc_mkdir_shared' $PG || { echo "op13_proc_mkdir_shared: edit failed"; exit 1; }
+	echo "op13_proc_mkdir_shared: shared top-level /proc directories"
+fi
+
 # A NAPI context that was never added (napi->dev NULL) is deleted or disabled as in 6.6: nothing to
 # do. 6.18 takes the device's instance lock first (netdev_lock(napi->dev)), so the same call is a
 # NULL dereference. IPA deletes the TX NAPI of every producer pipe it tears down, added or not: the

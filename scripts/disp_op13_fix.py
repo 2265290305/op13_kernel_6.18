@@ -101,6 +101,13 @@ EDITS = [
      "#if (KERNEL_VERSION(6, 10, 0) <= LINUX_VERSION_CODE)\n"
      "\tmst->mst_fw_cbs->update_payload_part2(&mst->mst_mgr, payload);\n#else\n"
      "\tmst->mst_fw_cbs->update_payload_part2(&mst->mst_mgr, mst_state->base.state, payload);\n#endif\n"),
+    # the kickoff delay before a frame's expected present time: with under 1 ms left the minimum
+    # (timeout_us - USEC_PER_MSEC, u64) wrapped, and usleep_range() got min > max -- 6.13+ WARNs
+    # (sleep_timeout.c:367, test-70) and the sleep's length was whatever the wrapped value made it
+    ("msm/sde/sde_encoder.c",
+     "\tusleep_range((timeout_us - USEC_PER_MSEC), timeout_us);\n",
+     "\t/* op13: no wrap with under 1 ms left (scripts/disp_op13_fix.py) */\n"
+     "\tusleep_range(timeout_us > USEC_PER_MSEC ? timeout_us - USEC_PER_MSEC : 0, timeout_us);\n"),
     # the reference's tp_fix.py adds the eDP PLLs to the Kbuild for its tree's dp_pll.c, which calls
     # into them; the OnePlus 13's calls neither (nor does OnePlus build them: display_modules.bzl),
     # and has no edp_pll_4nm.c ("No rule to make target")
