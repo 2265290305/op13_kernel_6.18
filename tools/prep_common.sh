@@ -395,6 +395,9 @@ if ! grep -q 'op13_deadline' $PA; then
 static unsigned int op13_deadline;
 core_param(op13_deadline, op13_deadline, uint, 0444);
 
+/* zygote, or the system_server it forks: ART names zygote's main thread "main" once it starts, so
+ * by the deadline zygote's comm is no longer "zygote64" (test-71: a boot that reached the home
+ * screen at ~12 s dumped "no zygote" at 60, 120 and 180 s); system_server keeps its name */
 static bool op13_zygote_seen(void)
 {
 	struct task_struct *p;
@@ -402,7 +405,7 @@ static bool op13_zygote_seen(void)
 
 	rcu_read_lock();
 	for_each_process(p) {
-		if (!strncmp(p->comm, "zygote", 6)) {
+		if (!strncmp(p->comm, "zygote", 6) || !strcmp(p->comm, "system_server")) {
 			seen = true;
 			break;
 		}
@@ -722,6 +725,35 @@ open(ph, "w").write(t.replace(old1, new1, 1).replace(old2, new2, 1))
 PY2
 	grep -q 'op13_proc_mkdir_shared' $PG || { echo "op13_proc_mkdir_shared: edit failed"; exit 1; }
 	echo "op13_proc_mkdir_shared: shared top-level /proc directories"
+fi
+
+# A sysctl table ends at its first entry without a procname, as 6.6 read it: 6.6's vendor code ends
+# every table with a { } sentinel, and register_sysctl() is register_sysctl_sz(ARRAY_SIZE) since
+# 6.6 too, but 6.11 dropped the "&& entry->procname" stop from list_for_each_table_entry, so the
+# sentinel became an entry of its own and sysctl_check_table() refuses the whole table ("procname
+# is null", "No proc_handler"). test-71: 9 tables -- fbg, game_frame_sync, sched-penalty's
+# walt/sched_auto_penalty and 6 net/oplus_* -- were never created, and oplus_network_game_first did
+# not load at all (its init returns -ENOMEM without its table). Entries past the first unnamed one
+# were never read on 6.6 either. register_net_sysctl_sz() comes through here as well.
+PS=$C/fs/proc/proc_sysctl.c
+if ! grep -q 'op13: a table ends at its first' $PS; then
+	python3 -I - "$PS" <<'PY2'
+import sys
+p = sys.argv[1]
+t = open(p).read()
+old = ("\tstruct ctl_dir *dir;\n\tstruct ctl_node *node;\n\n"
+       "\theader = kzalloc(sizeof(struct ctl_table_header) +\n")
+new = ("\tstruct ctl_dir *dir;\n\tstruct ctl_node *node;\n\n"
+       "\t/* op13: a table ends at its first entry without a procname, its { } sentinel, as 6.6\n"
+       "\t * read it (tools/prep_common.sh) */\n"
+       "\tfor (size_t i = 0; i < table_size; i++) {\n"
+       "\t\tif (!table[i].procname) {\n\t\t\ttable_size = i;\n\t\t\tbreak;\n\t\t}\n\t}\n\n"
+       "\theader = kzalloc(sizeof(struct ctl_table_header) +\n")
+assert t.count(old) == 1, "__register_sysctl_table"
+open(p, "w").write(t.replace(old, new, 1))
+PY2
+	grep -q 'op13: a table ends at its first' $PS || { echo "sysctl sentinel: edit failed"; exit 1; }
+	echo "sysctl: tables end at their { } sentinel, as in 6.6"
 fi
 
 # A NAPI context that was never added (napi->dev NULL) is deleted or disabled as in 6.6: nothing to

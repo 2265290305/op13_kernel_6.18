@@ -72,6 +72,13 @@ EDITS = [
      "\t\t\t\twait_for_completion(wq);\n\t\t\t\tfill_wq_resume_args(smc, smc_call_ctx);\n",
      "\t\t\t\twait_for_completion_state(wq, TASK_IDLE);\t/* op13 (scripts/soc_fix.py) */\n"
      "\t\t\t\tfill_wq_resume_args(smc, smc_call_ctx);\n"),
+    # DMOF's per-CPU threads (cpudmof/N) wait for a request from its sysfs file, which may never
+    # come, in TASK_KILLABLE: uninterruptible, so all eight sat in D, looked hung in every task dump
+    # and kept the load average 8 higher (test-71). A kernel thread gets no SIGKILL, so TASK_IDLE
+    # is the same wait without either
+    ("drivers/soc/qcom/qti_dmof_scmi.c",
+     "\t\twait_event_killable(fds->waitq[cpu], per_cpu(need_ack, cpu));\n",
+     "\t\twait_event_idle(fds->waitq[cpu], per_cpu(need_ack, cpu));\t/* op13 (scripts/soc_fix.py) */\n"),
     # 6.18's blk-crypto calls the standard key type RAW
     ("drivers/mmc/host/cqhci-crypto.c", "profile->key_types_supported = BLK_CRYPTO_KEY_TYPE_STANDARD;",
      "profile->key_types_supported = BLK_CRYPTO_KEY_TYPE_RAW;"),
