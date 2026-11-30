@@ -1,17 +1,9 @@
 name: build
 
+# Started by hand only (gh workflow run build.yml --ref <branch>): every build is tested from dev,
+# and main only gets what was already built and tested there, so a push to main building it again
+# was a second, identical build at every release merge
 on:
-  push:
-    branches: [main]
-    # files the build does not read: docs, repo settings and the phone-side helpers (a push that
-    # changes only these builds nothing; one that also changes anything else builds as usual)
-    paths-ignore:
-      - '**.md'
-      - 'LICENSE'
-      - '.gitignore'
-      - '.gitattributes'
-      - 'tools/heat.sh'
-      - 'tools/remote_payload.py'
   workflow_dispatch:
 
 concurrency:

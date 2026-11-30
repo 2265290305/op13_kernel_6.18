@@ -93,7 +93,7 @@ The phone's stock device tree (in `vendor_boot`) stays in use, so every driver h
 
 ## Building
 
-Every push to `main` builds in [GitHub Actions](https://github.com/palazik/op13_kernel_6.18/actions) (about 35 minutes with a warm cache); pushes that only change docs are skipped. To build locally on an x86_64 or arm64 Linux host with LLVM 22:
+Builds run in [GitHub Actions](https://github.com/palazik/op13_kernel_6.18/actions), started by hand (`gh workflow run build.yml --ref dev`); about 35 minutes with a warm cache. To build locally on an x86_64 or arm64 Linux host with LLVM 22:
 
 ```bash
 bash scripts/fetch.sh         # all sources at pinned revisions
