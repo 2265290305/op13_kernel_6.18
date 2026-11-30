@@ -2,19 +2,19 @@
 
 A port of Google's Android Common Kernel **6.18** to the **OnePlus 13** (Snapdragon 8 Elite, SM8750 / `sun`), with all of the phone's vendor drivers rebuilt for 6.18.
 
-**Status:** boots to ColorOS with everything tested working. Latest build: **test-68** (2026-11-29), no known bugs. Builds are test releases.
+**Status:** boots to ColorOS 16 and 17 with everything tested working. Latest build: **test-70** (2026-11-30), with no bugs reported on either. Builds are test releases.
 
 | | |
 |:--|:--|
 | **Device** | OnePlus 13 (SM8750) |
-| **Tested ROM** | ColorOS 16.0.10 CN (stock kernel `6.6.118-android15-8`); testers also run ColorOS 17 |
+| **Tested ROMs** | ColorOS 16.0.10 CN (stock kernel `6.6.118-android15-8`) and ColorOS 17 |
 | **Kernel** | ACK `android17-6.18` at 6.18.32, built with LLVM 22 |
 | **Root** | KernelSU ([BakaSU](https://github.com/Baka-SU/BakaSU)) built in |
 | **Downloads** | [Releases](https://github.com/palazik/op13_kernel_6.18/releases) |
 
 ## Features
 
-Everything below works on test-68.
+Everything below works on test-70, on ColorOS 16 and 17.
 
 - **Display and touch** — the OnePlus 13's own display driver with OnePlus' display extension: brightness, AOD and full-screen AOD
 - **GPU** — Adreno 830, the OnePlus 13's GPU configuration; screenshots and screen effects work
@@ -23,17 +23,15 @@ Everything below works on test-68.
 - **Connectivity** — Wi-Fi, adb over USB
 - **Fingerprint** — under-display fingerprint (FOD)
 - **Scheduler** — Qualcomm's WALT scheduler and `walt` CPU governor, with OnePlus' scheduler modules (`sched_assist` and its group) and CPU close loop
-- **Memory** — OnePlus' hybridswap and zram tuning
+- **GEAS** — OnePlus' frame-aware performance controller for games, with its DDR and LLCC voting in the SoC's `bwmon` and `memlat`
+- **Memory** — OnePlus' hybridswap and zram tuning, and the UX memory pool (`uxmem_opt`) ColorOS 17 uses
+- **Battery and heat** — the phone suspends normally; testers report good standby drain and no overheating
 - **Root** — KernelSU built into the kernel; no `init_boot` patching needed
-
-## Work in progress
-
-- **GEAS** — OnePlus' frame-aware performance controller for games. It builds on `dev` and will be in the next test build.
-- **Standby battery** — the phone suspends correctly (about 85% of the time asleep in a 15-minute screen-off test). Being compared against the stock kernel on the same network.
 
 ## Known issues
 
-- None reported on test-68.
+- No bugs reported on test-70.
+- GEAS' tuning files for one bandwidth monitor (`/proc/sys/geas/240b7400.qcom,bwmon-llcc-prime/`) aren't created, and dmesg shows `sysctl table check failed` for them. GEAS itself loads and works. A fix is planned for the next build.
 - Restarts are held on purpose so a crash log survives: `adb reboot`, a kernel panic or a restart that Android asks for leave the phone on its current screen instead of rebooting. Hold **Power + Volume Up** for 10–15 seconds to restart.
 - KernelSU modules built for the stock 6.6 kernel (LKM mode) can't load on 6.18. Use the built-in KernelSU instead.
 
@@ -90,6 +88,7 @@ The phone's stock device tree (in `vendor_boot`) stays in use, so every driver h
 | Video | 6.18's videobuf2 refuses buffer queues without a lock, so every codec open failed and Android fell back to software codecs | The video driver's metadata queues get a lock (test-68) |
 | Scheduler | OnePlus' scheduler modules didn't handle 6.18's delayed dequeue of sleeping tasks | Ported (test-64) |
 | Memory | OnePlus' own zsmalloc copy predates the 6.17 rework | Hybridswap runs on the kernel's zsmalloc, loaded before the kernel's `zram` (test-67) |
+| Memory (ColorOS 17) | OnePlus' UX memory pool (`uxmem_opt`) handed slab pages that still held a reference, and its allocation hook stopped UX threads' large allocations from falling back to vmalloc. GPU buffers failed in app render threads: graphics glitches, Vulkan errors, black screenshots | Pool pages handed out frozen; the hook leaves the allocation flags alone, as the OnePlus 15's version does (test-70) |
 
 ## Building
 
