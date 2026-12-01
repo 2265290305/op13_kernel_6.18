@@ -682,10 +682,6 @@ EDITS = [
      "\t\tcnss_pr_err(\"Failed to request device SOL IRQ, err = %d\\n\", ret);\n\t\tgoto free_gpio;\n\t}\n\n"
      "\t/* op13: on already: armed as cnss_power_on_device() would have (scripts/oplus_fix.py) */\n"
      "\tif (plat_priv->powered_on)\n\t\tcnss_enable_dev_sol_irq(plat_priv);\n\n\treturn 0;\n"),
-    # osml_monitor's polling thread idles in an uninterruptible sleep while monitoring is off: the
-    # hung task detector reported it every 2 minutes and it counted in the load average (test-70).
-    # Interruptible, as OnePlus' later copy of the same loop (oplus_slc/osml.c) idles; a kthread gets
-    # no signals, so nothing else wakes it
     # mm_osvelte keeps its own per-task flags in free PF_ bits. 6.18 LTS took 0x00800000 for
     # PF_NO_NOTIFY_SIGNAL (no_notify_signal_save()), so PF__HOLE__00800000 is gone (test-72's first
     # build: mm_osvelte and the four modules that need it did not build) -- and sharing the bit
@@ -694,6 +690,10 @@ EDITS = [
     ("mm_osvelte/common.h",
      "#define PF_MEMALLOC_BOOST\tPF__HOLE__00800000\n",
      "#define PF_MEMALLOC_BOOST\tPF__HOLE__40000000\t/* op13: 0x00800000 is the kernel's in 6.18 LTS (scripts/oplus_fix.py) */\n"),
+    # osml_monitor's polling thread idles in an uninterruptible sleep while monitoring is off: the
+    # hung task detector reported it every 2 minutes and it counted in the load average (test-70).
+    # Interruptible, as OnePlus' later copy of the same loop (oplus_slc/osml.c) idles; a kthread gets
+    # no signals, so nothing else wakes it
     ("osml_monitor/osml_monitor.c",
      "\t\tif (!osml_enable) {\n\t\t\tset_current_state(TASK_UNINTERRUPTIBLE);\n",
      "\t\tif (!osml_enable) {\n\t\t\tset_current_state(TASK_INTERRUPTIBLE);\t/* op13 (scripts/oplus_fix.py) */\n"),
@@ -869,6 +869,21 @@ EDITS = [
      "#if 0\nstatic int nxp_nfc_get_gpio_value(struct device_node *np, int *gpio_value)\n",
      "#if 1\t/* op13: OnePlus' ID-GPIO readers, used again (scripts/oplus_fix.py) */\n"
      "static int nxp_nfc_get_gpio_value(struct device_node *np, int *gpio_value)\n"),
+    # GSI (IPA's DMA engine): an error the hardware logs against a channel or event ring goes to the
+    # error callback of the one allocated there -- with none allocated, a call through NULL. test-72
+    # panicked so at 12.7 s, as the modem's data pipes came up: "err_type=2 ee=0 idx=0 code=1"
+    # (an invalid TRE on channel 0, USB_PROD on IPA 5.5, which nothing had opened), then
+    # gsi_handle_glob_err jumped to its empty err_cb. The error is logged and left there
+    ("msm/gsi/gsi.c",
+     "\t\tch->props.err_cb(&chan_notify);\n",
+     "\t\tif (ch->props.err_cb)\t/* op13: none on a channel not allocated (scripts/oplus_fix.py) */\n"
+     "\t\t\tch->props.err_cb(&chan_notify);\n"
+     "\t\telse\n\t\t\tGSIERR(\"ch %u not allocated: error 0x%x ignored\\n\", log->virt_idx, err);\n"),
+    ("msm/gsi/gsi.c",
+     "\t\tev->props.err_cb(&evt_notify);\n",
+     "\t\tif (ev->props.err_cb)\t/* op13: none on a ring not allocated (scripts/oplus_fix.py) */\n"
+     "\t\t\tev->props.err_cb(&evt_notify);\n"
+     "\t\telse\n\t\t\tGSIERR(\"ev %u not allocated: error 0x%x ignored\\n\", log->virt_idx, err);\n"),
 ]
 
 
