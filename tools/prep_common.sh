@@ -780,6 +780,18 @@ PY2
 	echo "shmem_file: exported"
 fi
 
+# The interconnect test client's src_node/dst_node debugfs files read-only: 6.18 LTS made
+# debugfs_create_str() refuse a writable mode with a WARN, and the client asks for 0600 -- two
+# backtraces at every boot (test-72) and no files. Read-only, they are created again, as all a
+# writable one now gets.
+IC=$C/drivers/interconnect/debugfs-client.c
+if grep -q 'does not support writable files' $C/fs/debugfs/file.c && grep -q 'debugfs_create_str("src_node", 0600' $IC; then
+	sed -i -e 's/debugfs_create_str("src_node", 0600,/debugfs_create_str("src_node", 0400,/' \
+		-e 's/debugfs_create_str("dst_node", 0600,/debugfs_create_str("dst_node", 0400,/' $IC
+	! grep -q 'debugfs_create_str("[sd][rs][ct]_node", 0600' $IC || { echo "icc debugfs: edit failed"; exit 1; }
+	echo "interconnect debugfs client: its node names read-only"
+fi
+
 # A NAPI context that was never added (napi->dev NULL) is deleted or disabled as in 6.6: nothing to
 # do. 6.18 takes the device's instance lock first (netdev_lock(napi->dev)), so the same call is a
 # NULL dereference. IPA deletes the TX NAPI of every producer pipe it tears down, added or not: the
