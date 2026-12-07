@@ -91,6 +91,18 @@ EDITS = [
      '            "net/mac80211/michael.c",\n            "net/mac80211/michael.h",\n', ""),
     ("net/wireless/modules.bzl", '            "net/wireless/pmsr.c",\n',
      '            "net/wireless/michael-mic.c",\n            "net/wireless/pmsr.c",\n'),
+    # 6.18 LTS calls a domain's iotlb_sync only when the unmap's gather holds a range
+    # (iommu_iotlb_sync(): iotlb_gather->start < end). Qualcomm's SMMU never adds one -- its page
+    # tables clear the PTEs and leave the whole TLB flush to iotlb_sync -- so after 6.18.65 no unmap
+    # was flushed: a reused IOVA still translated to its old page. IPA's mobile-data ring was read
+    # through such a stale entry, its first TRE invalid, the channel in error as it started (test-72,
+    # test-73: panic 12.6 s into boot). The unmapped range goes into the gather, and the flush runs
+    # after every unmap again, as before 6.18.65
+    ("drivers/iommu/arm/arm-smmu/arm-smmu.c",
+     "\tret = ops->unmap_pages(ops, iova, pgsize, pgcount, gather);\n\tif (ret)\n",
+     "\tret = ops->unmap_pages(ops, iova, pgsize, pgcount, gather);\n"
+     "\tif (ret && gather)\t/* op13: so iommu_iotlb_sync() flushes (scripts/soc_fix.py) */\n"
+     "\t\tiommu_iotlb_gather_add_range(gather, iova, ret);\n\tif (ret)\n"),
     # 6.18's blk-crypto calls the standard key type RAW
     ("drivers/mmc/host/cqhci-crypto.c", "profile->key_types_supported = BLK_CRYPTO_KEY_TYPE_STANDARD;",
      "profile->key_types_supported = BLK_CRYPTO_KEY_TYPE_RAW;"),
