@@ -884,6 +884,34 @@ EDITS = [
      "\t\tif (ev->props.err_cb)\t/* op13: none on a ring not allocated (scripts/oplus_fix.py) */\n"
      "\t\t\tev->props.err_cb(&evt_notify);\n"
      "\t\telse\n\t\t\tGSIERR(\"ev %u not allocated: error 0x%x ignored\\n\", log->virt_idx, err);\n"),
+    # DIAGNOSTIC (test-74; out again once the cause is known): on 6.18.65 the mobile-data receive
+    # pipe (APPS_WAN_CONS, GSI channel 1) goes to its error state as it starts -- the GSI reads an
+    # invalid TRE at the ring's start (test-72, test-73), which 6.18.32 never did. The ring as the
+    # CPU wrote it, its address and whether the device is coherent: a valid first TRE there means
+    # the hardware read something else (coherence or mapping), an invalid one that it was written so
+    ("ipa_v3/ipa_dp.c", "#include <linux/ip.h>\n",
+     "#include <linux/ip.h>\n#include <linux/dma-map-ops.h>\t/* op13: diagnostic (scripts/oplus_fix.py) */\n"),
+    ("ipa_v3/ipa_dp.c",
+     "\t\t\t&dma_addr, mem_flag);\n\tgsi_channel_props.ring_base_addr = dma_addr;\n",
+     "\t\t\t&dma_addr, mem_flag);\n\tgsi_channel_props.ring_base_addr = dma_addr;\n"
+     "\tif (IPA_CLIENT_IS_WAN_CONS(in->client))\t/* op13: diagnostic (scripts/oplus_fix.py) */\n"
+     "\t\tIPAERR(\"op13: client %d ch ring %pad len %u va %px on %s coherent %d gfp %x\\n\",\n"
+     "\t\t\tin->client, &dma_addr, gsi_channel_props.ring_len,\n"
+     "\t\t\tgsi_channel_props.ring_base_vaddr, dev_name(ipa3_ctx->pdev),\n"
+     "\t\t\tdev_is_dma_coherent(ipa3_ctx->pdev), mem_flag);\n"),
+    ("msm/gsi/gsi.c",
+     "\t\tgsi_dump_ch_info(chan_hdl);\n\t\tGSI_ASSERT();\n\t}\n\n\tGSIDBG(\"GSI Channel=%lu Start success\\n\", chan_hdl);\n",
+     "\t\tgsi_dump_ch_info(chan_hdl);\n"
+     "\t\t{\t/* op13: diagnostic -- the ring as the CPU wrote it (scripts/oplus_fix.py) */\n"
+     "\t\t\tconst u32 *t = (const u32 *)ctx->ring.base_va;\n\t\t\tint i;\n\n"
+     "\t\t\tGSIERR(\"op13: ring base %llx va %lx len %u elem %u rp_local %llx wp_local %llx\\n\",\n"
+     "\t\t\t\tctx->ring.base, ctx->ring.base_va, ctx->ring.len, ctx->ring.elem_sz,\n"
+     "\t\t\t\tctx->ring.rp_local, ctx->ring.wp_local);\n"
+     "\t\t\tfor (i = 0; t && i < 4; i++)\n"
+     "\t\t\t\tGSIERR(\"op13: TRE %d: %08x %08x %08x %08x\\n\", i,\n"
+     "\t\t\t\t\tt[4 * i], t[4 * i + 1], t[4 * i + 2], t[4 * i + 3]);\n"
+     "\t\t}\n"
+     "\t\tGSI_ASSERT();\n\t}\n\n\tGSIDBG(\"GSI Channel=%lu Start success\\n\", chan_hdl);\n"),
 ]
 
 
