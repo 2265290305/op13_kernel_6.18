@@ -894,9 +894,9 @@ EDITS = [
     ("ipa_v3/ipa_dp.c",
      "\t\t\t&dma_addr, mem_flag);\n\tgsi_channel_props.ring_base_addr = dma_addr;\n",
      "\t\t\t&dma_addr, mem_flag);\n\tgsi_channel_props.ring_base_addr = dma_addr;\n"
-     "\tif (IPA_CLIENT_IS_WAN_CONS(in->client))\t/* op13: diagnostic (scripts/oplus_fix.py) */\n"
+     "\tif (IPA_CLIENT_IS_WAN_CONS(ep->client))\t/* op13: diagnostic (scripts/oplus_fix.py) */\n"
      "\t\tIPAERR(\"op13: client %d ch ring %pad len %u va %px on %s coherent %d gfp %x\\n\",\n"
-     "\t\t\tin->client, &dma_addr, gsi_channel_props.ring_len,\n"
+     "\t\t\tep->client, &dma_addr, gsi_channel_props.ring_len,\n"
      "\t\t\tgsi_channel_props.ring_base_vaddr, dev_name(ipa3_ctx->pdev),\n"
      "\t\t\tdev_is_dma_coherent(ipa3_ctx->pdev), mem_flag);\n"),
     ("msm/gsi/gsi.c",
