@@ -55,7 +55,7 @@ To go back, flash your stock `boot`.
 
 ### Root (KernelSU)
 
-The kernel has no root built in. Root comes from the official KernelSU, loaded as a module by a patched `init_boot`. You set this up once per ROM version:
+From test-77 on, the kernel has no root built in. Root comes from the official KernelSU, loaded as a module by a patched `init_boot`. Up to test-76, KernelSU ([BakaSU](https://github.com/Baka-SU/BakaSU)) is built into the kernel instead, with its own manager app. You set this up once per ROM version:
 
 1. Install the KernelSU manager app from its [releases](https://github.com/tiann/KernelSU/releases).
 2. Get your ROM's stock `init_boot.img`, either from your ROM's OTA package or with [`tools/remote_payload.py`](tools/remote_payload.py).
