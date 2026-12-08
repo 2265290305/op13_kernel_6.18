@@ -2,7 +2,7 @@
 
 A port of Google's Android Common Kernel **6.18** to the **OnePlus 13** (Snapdragon 8 Elite, SM8750 / `sun`), with all of the phone's vendor drivers rebuilt for 6.18.
 
-**Status:** boots to ColorOS 16 and 17 with everything tested working. Latest build: **test-71** (2026-11-30), with no bugs reported on either. Builds are test releases.
+**Status:** boots to ColorOS 16 and 17 with everything tested working. Latest build: **test-75** (2026-12-08) on 6.18.65, with no bugs reported. Builds are test releases.
 
 | | |
 |:--|:--|
@@ -14,13 +14,13 @@ A port of Google's Android Common Kernel **6.18** to the **OnePlus 13** (Snapdra
 
 ## Features
 
-Everything below works on test-71, on ColorOS 16 and 17.
+Everything below works on test-75, on ColorOS 16 and 17.
 
 - **Display and touch** — the OnePlus 13's own display driver with OnePlus' display extension: brightness, AOD and full-screen AOD
 - **GPU** — Adreno 830, the OnePlus 13's GPU configuration, with GPU frequency scaling (`msm-adreno-tz`); screenshots and screen effects work
 - **Video** — hardware encoding and decoding: screen recording, camera recording, video playback, Dolby Vision
 - **Camera** — photos, video, flashlight, face unlock
-- **Connectivity** — Wi-Fi, adb over USB
+- **Connectivity** — Wi-Fi, mobile data, adb over USB
 - **Fingerprint** — under-display fingerprint (FOD)
 - **Scheduler** — Qualcomm's WALT scheduler and `walt` CPU governor, with OnePlus' scheduler modules (`sched_assist` and its group) and CPU close loop
 - **GEAS** — OnePlus' frame-aware performance controller for games, with its DDR and LLCC voting in the SoC's `bwmon` and `memlat` and its tuning files in `/proc/sys/geas`
@@ -30,8 +30,7 @@ Everything below works on test-71, on ColorOS 16 and 17.
 
 ## Known issues
 
-- No bugs reported on test-71.
-- A few OnePlus tuning files aren't created (`sysctl table check failed` in dmesg): frame boost (`/proc/sys/fbg`), game frame sync, WALT's `sched_auto_penalty` and six `net/oplus_*` network tables. OnePlus' game network priority module (`oplus_network_game_first`) doesn't load because of it. Fixed for the next build.
+- No bugs reported on test-75.
 - KernelSU modules built for the stock 6.6 kernel (LKM mode) can't load on 6.18. Use the built-in KernelSU instead.
 
 Each release's notes list what changed and anything known to be broken in that build.
@@ -46,6 +45,14 @@ fastboot boot boot-full-testNN.img
 ```
 
 Using `fastboot boot` is recommended: it runs the kernel once from RAM, and your installed kernel is back after the next restart.
+
+From test-75 on, `boot-full` fits the 96 MB `boot` partition, so it can also be flashed. Back up your stock `boot` first, try the image with `fastboot boot`, and flash only a build without the bring-up logger (test-76 on), which restarts normally:
+
+```bash
+fastboot flash boot boot-full-testNN.img
+```
+
+To go back, flash your stock `boot`.
 
 For root, install the BakaSU manager app from its [releases](https://github.com/Baka-SU/BakaSU/releases), using the version named in the release notes.
 
@@ -88,6 +95,8 @@ The phone's stock device tree (in `vendor_boot`) stays in use, so every driver h
 | Scheduler | OnePlus' scheduler modules didn't handle 6.18's delayed dequeue of sleeping tasks | Ported (test-64) |
 | Memory | OnePlus' own zsmalloc copy predates the 6.17 rework | Hybridswap runs on the kernel's zsmalloc, loaded before the kernel's `zram` (test-67) |
 | Memory (ColorOS 17) | OnePlus' UX memory pool (`uxmem_opt`) handed slab pages that still held a reference, and its allocation hook stopped UX threads' large allocations from falling back to vmalloc. GPU buffers failed in app render threads: graphics glitches, Vulkan errors, black screenshots | Pool pages handed out frozen; the hook leaves the allocation flags alone, as the OnePlus 15's version does (test-70) |
+| Mobile data | 6.18.65 flushes the IOMMU's TLB only when an unmap reports its range; Qualcomm's SMMU driver never did, so stale translations stayed. The mobile-data ring was read through one, its channel failed to start and the kernel panicked 12 s into the boot | The SMMU driver reports each unmapped range, so every unmap is flushed again (test-75) |
+| Boot image | `boot-full` was larger than the 96 MB `boot` partition: it ran with `fastboot boot` but couldn't be flashed | The driver layer is zstd-compressed (~84 MB), and GKI's own kernel command line is kept; from [JlANBA's fork](https://github.com/JlANBA/op13_kernel_6.18) (test-75) |
 | GPU frequency | The SoC's own copies of the GPU governors registered `msm-adreno-tz` before the GPU driver, whose built-in one then failed: the GPU stayed at its boot frequency | The SoC's copies left out; the GPU driver's governor scales the GPU (test-71) |
 
 ## Building
