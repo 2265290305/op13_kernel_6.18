@@ -2,7 +2,7 @@
 
 A port of Google's Android Common Kernel **6.18** to the **OnePlus 13** (Snapdragon 8 Elite, SM8750 / `sun`), with all of the phone's vendor drivers rebuilt for 6.18.
 
-**Status:** boots to ColorOS 16 and 17 with everything tested working. Latest build: **test-75** (2026-12-08) on 6.18.65, with no bugs reported. Builds are test releases.
+**Status:** boots to ColorOS 16 and 17 with everything tested working. Latest build: **test-76** (2026-12-08) on 6.18.65, with no bugs reported; it can be flashed as well as run with `fastboot boot`. Builds are test releases.
 
 | | |
 |:--|:--|
@@ -14,7 +14,7 @@ A port of Google's Android Common Kernel **6.18** to the **OnePlus 13** (Snapdra
 
 ## Features
 
-Everything below works on test-75, on ColorOS 16 and 17.
+Everything below works on test-76, on ColorOS 16 and 17.
 
 - **Display and touch** — the OnePlus 13's own display driver with OnePlus' display extension: brightness, AOD and full-screen AOD
 - **GPU** — Adreno 830, the OnePlus 13's GPU configuration, with GPU frequency scaling (`msm-adreno-tz`); screenshots and screen effects work
@@ -30,7 +30,7 @@ Everything below works on test-75, on ColorOS 16 and 17.
 
 ## Known issues
 
-- No bugs reported on test-75.
+- No bugs reported on test-76.
 - KernelSU modules built for the stock 6.6 kernel (LKM mode) can't load on 6.18. Use the built-in KernelSU instead.
 
 Each release's notes list what changed and anything known to be broken in that build.
