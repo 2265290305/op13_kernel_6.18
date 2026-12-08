@@ -184,8 +184,14 @@ cp "$O/Module.symvers" "$B/Module.symvers.before"
 # minute or so -- if the kernel itself gets that far. It stays on the logo only if it does not.
 python3 "$ROOT/src/mkbootimg/mkbootimg.py" --header_version 4 --kernel "$O/arch/arm64/boot/Image" \
 	--cmdline "$BASE" -o "$B/diag-nolayer.img"
+# The layer zstd-compressed (RD_ZSTD, INITRAMFS_COMPRESSION_ZSTD; the choice exists only once
+# INITRAMFS_SOURCE is set, so here): uncompressed, boot-full.img was larger than the OnePlus 13's
+# 96 MB boot partition -- it booted with fastboot boot, but could not be flashed. From
+# JlANBA/op13_kernel_6.18 (5bfd0de)
+BOOT_PART=$((96 * 1024 * 1024))
 relink() {	# relink <initramfs> <image>
-	"$C/scripts/config" --file "$O/.config" --set-str INITRAMFS_SOURCE "$1" -d INITRAMFS_FORCE
+	"$C/scripts/config" --file "$O/.config" --set-str INITRAMFS_SOURCE "$1" -d INITRAMFS_FORCE \
+		-e RD_ZSTD -e INITRAMFS_COMPRESSION_ZSTD
 	"${KMAKE[@]}" olddefconfig > /dev/null
 	"${KMAKE[@]}" -j"$J" Image > "$B/relink.log" 2>&1 || { tail -30 "$B/relink.log"; exit 1; }
 	# the exports and their CRCs must stay what the modules were built against
@@ -193,6 +199,11 @@ relink() {	# relink <initramfs> <image>
 		|| { echo "build_bootimg: the relinked kernel's exports differ from the modules' build"; exit 1; }
 	python3 "$ROOT/src/mkbootimg/mkbootimg.py" --header_version 4 --kernel "$O/arch/arm64/boot/Image" \
 		--cmdline "$CMDLINE" -o "$2"
+	grep -q '^CONFIG_INITRAMFS_COMPRESSION_ZSTD=y' "$O/.config" \
+		|| { echo "build_bootimg: the layer is not zstd-compressed"; exit 1; }
+	local size; size=$(stat -c %s "$2")
+	echo "build_bootimg: $(basename "$2") $size bytes (boot partition $BOOT_PART)"
+	[ "$size" -le "$BOOT_PART" ] || echo "::warning::$(basename "$2") is larger than the 96 MB boot partition: fastboot boot only"
 }
 relink "$B/initramfs-full.cpio" "$B/boot-full.img"
 relink "$B/initramfs.cpio" "$B/boot.img"
