@@ -57,13 +57,15 @@ fetch_sparse src/msm8750 https://github.com/OnePlusOSS/android_kernel_oneplus_sm
 	6028f47faddaa27700f8dd3a1d83906ea8f27170 &
 msm_pid=$!
 
-# KernelSU, built into the kernel: BakaSU at a pinned commit (a new upstream push changes nothing
-# here until this pin moves). Its whole history and tags (blobless): its Kbuild makes the version
-# code the manager checks from `git rev-list --count HEAD`, the name from `git describe --tags`.
-KSU_URL=https://github.com/Baka-SU/BakaSU.git
-KSU_REV=57b2db6076f439cfd489f14576444e8f0f2f0a25
+# KernelSU: the official one (tiann/KernelSU), built as a loadable module (scripts/build_ksu_lkm.sh),
+# at a pinned commit (a new upstream push changes nothing here until this pin moves): v3.3.1 and 68
+# commits, the first with 6.18's VFS namespace import (6e2a78db), as JlANBA/op13_kernel_6.18 pins
+# it. Its whole history and tags (blobless): its Kbuild makes the version code the manager checks
+# from `git rev-list --count HEAD`, the name from `git describe --tags`.
+KSU_URL=https://github.com/tiann/KernelSU.git
+KSU_REV=3435170b47730b49f13ef7523db479bb6ea727d0
 fetch_ksu() {
-	local path=src/KernelSU
+	local path=src/KernelSU-LKM
 	if [ "$(git -C "$path" rev-parse -q --verify HEAD 2> /dev/null)" = "$KSU_REV" ]; then
 		echo "$path: present ($(git -C "$path" rev-parse --short HEAD))"
 		return
@@ -74,7 +76,7 @@ fetch_ksu() {
 		git -C "$path" fetch -q --tags --filter=blob:none origin
 	fi
 	git -C "$path" -c advice.detachedHead=false checkout -q "$KSU_REV"
-	echo "$path: $(git -C "$path" rev-parse --short HEAD) (version code $((30000 + $(git -C "$path" rev-list --count HEAD) + 700)))"
+	echo "$path: $(git -C "$path" rev-parse --short HEAD) ($(git -C "$path" describe --tags))"
 }
 fetch_ksu &
 ksu_pid=$!
