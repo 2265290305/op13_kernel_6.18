@@ -5,6 +5,11 @@ name: build
 # was a second, identical build at every release merge
 on:
   workflow_dispatch:
+    inputs:
+      logger:
+        description: Bring-up logger (RAM log, boot deadline, held restarts; tools/prep_common.sh)
+        type: boolean
+        default: false
 
 concurrency:
   group: build-${{ github.ref }}
@@ -18,6 +23,7 @@ jobs:
       CCACHE_DIR: ${{ github.workspace }}/.ccache
       CCACHE_MAXSIZE: 9G
       CCACHE_COMPRESS: 'true'
+      OP13_LOGGER: ${{ inputs.logger && '1' || '0' }}
     steps:
       - uses: actions/checkout@v4
 

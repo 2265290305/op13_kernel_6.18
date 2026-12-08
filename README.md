@@ -32,7 +32,6 @@ Everything below works on test-71, on ColorOS 16 and 17.
 
 - No bugs reported on test-71.
 - A few OnePlus tuning files aren't created (`sysctl table check failed` in dmesg): frame boost (`/proc/sys/fbg`), game frame sync, WALT's `sched_auto_penalty` and six `net/oplus_*` network tables. OnePlus' game network priority module (`oplus_network_game_first`) doesn't load because of it. Fixed for the next build.
-- Restarts are held on purpose so a crash log survives: `adb reboot`, a kernel panic or a restart that Android asks for leave the phone on its current screen instead of rebooting. Hold **Power + Volume Up** for 10–15 seconds to restart.
 - KernelSU modules built for the stock 6.6 kernel (LKM mode) can't load on 6.18. Use the built-in KernelSU instead.
 
 Each release's notes list what changed and anything known to be broken in that build.
@@ -59,13 +58,13 @@ adb shell "su -c 'logcat -b all -d -v threadtime'" > logcat.txt
 adb shell "su -c 'dmesg'" > dmesg.txt
 ```
 
-If the phone hangs or never finishes booting, wait at least 70 seconds, restart it with Power + Volume Up, and boot your normal kernel. The 6.18 kernel's log survives the restart in RAM:
+If the phone hangs or never finishes booting, restart it with Power + Volume Up and boot your normal kernel, then save the 6.18 kernel's log if it survived the restart:
 
 ```bash
 adb shell "su -c 'cat /sys/fs/pstore/console-ramoops*'" > log.txt
 ```
 
-In that log, `op13:` lines show where the boot got stuck, and `k618_load:` lines show which driver was loading.
+For boot problems the regular image can't log, the bring-up logger can be built in: run the workflow with `logger` checked (`gh workflow run build.yml -f logger=true`). It keeps the whole boot's log in RAM across a Power + Volume Up restart, dumps the stuck tasks if Android hasn't started after 60 seconds, and holds restarts and panics on the current screen so the log isn't lost. In that log, `op13:` lines show where the boot got stuck, and `k618_load:` lines show which driver was loading.
 
 ## How it works
 

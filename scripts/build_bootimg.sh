@@ -18,6 +18,8 @@ B=$ROOT/out/boot
 T=$B/stage
 ST=$ROOT/device/op13/stock
 REL=$(cat "$O/include/config/kernel.release")
+# the bring-up logger (tools/prep_common.sh): its command line and module set with OP13_LOGGER=1 only
+LOGGER=${OP13_LOGGER:-0}
 # The reference's own boot options (tools/ak3/anykernel-618.sh), where they are not Xiaomi's: an oops
 # in a driver is not a panic, the vendor's per-task area in task_struct (GKI sizes it at boot), no
 # console on the debug UART, proxy execution off, Qualcomm's CMA use.
@@ -39,9 +41,10 @@ RAMOOPS="$RAMOOPS ramoops.console_pin=98304"
 # No sysctl.kernel.printk=1 (the reference has it): applied just before init runs (~0.74 s), it took
 # the console level to 1 and left only KERN_EMERG -- k618_load and oopses -- in the pstore log from
 # then on (test-15 to test-31: every driver and init message after 0.74 s was missing)
-BASE="printk.devkmsg=on log_buf_len=16M sysctl.kernel.panic_on_oops=0 panic=5 initcall_blacklist=qcom_geni_serial_init android_arch_task_struct_size=1024 sched_proxy_exec=0 erofs.reserved_pages=64 restrict_cma_redirect=false sysctl.kernel.sched_util_clamp_min_rt_default=0 $RAMOOPS"
-# the full image: modules that do not load are logged, and no zygote after 3 minutes ends the boot
-# with the blocked tasks in the log (tools/prep_common.sh, op13_deadline). panic=0 (after BASE's
+BASE="printk.devkmsg=on log_buf_len=16M sysctl.kernel.panic_on_oops=0 panic=5 initcall_blacklist=qcom_geni_serial_init android_arch_task_struct_size=1024 sched_proxy_exec=0 erofs.reserved_pages=64 restrict_cma_redirect=false sysctl.kernel.sched_util_clamp_min_rt_default=0"
+[ "$LOGGER" = 1 ] && BASE="$BASE $RAMOOPS"
+# With the logger (FULL, below): op13_deadline=60 -- no zygote after 60 s logs the boot's blocked
+# tasks (tools/prep_common.sh). panic=0 (after BASE's
 # panic=5, so it wins): the kernel stops there instead of restarting -- the phone's own restart is a
 # cold one that loses the RAM log (test-13, test-21), a button reset keeps it (test-15)
 # op13_hold_reboot=1: so does a restart userspace asks for (test-23 went to recovery after ~15 s):
@@ -55,7 +58,10 @@ BASE="printk.devkmsg=on log_buf_len=16M sysctl.kernel.panic_on_oops=0 panic=5 in
 # msm_drm.k618_bl_level=1433: the brightness the panel comes up with (the OnePlus 13 panels' own
 # default, oplus,dsi-brightness-default-level 0x599 of 0xffe). Without OnePlus' unpublished display
 # extension it stayed at full brightness (test-56)
-CMDLINE=${CMDLINE:-op13_modload_tolerate=1 op13_deadline=60 op13_hold_reboot=1 driver_async_probe=synaptics_tcm_spi,synaptics_tcm_hbp oplus_bsp_synaptics_tcm2.async_probe=1 msm_drm.k618_bl_level=1433 $BASE panic=0}
+FULL="op13_modload_tolerate=1 driver_async_probe=synaptics_tcm_spi,synaptics_tcm_hbp oplus_bsp_synaptics_tcm2.async_probe=1 msm_drm.k618_bl_level=1433 $BASE"
+[ "$LOGGER" = 1 ] && FULL="op13_deadline=60 op13_hold_reboot=1 $FULL panic=0"
+CMDLINE=${CMDLINE:-$FULL}
+echo "build_bootimg: logger $([ "$LOGGER" = 1 ] && echo on || echo off)"
 [ -f "$O/Module.symvers" ] || { echo "build_bootimg: build the kernel first"; exit 1; }
 # an image without the SoC modules cannot get past the first stage: none at all, rather than one
 # that only looks testable
@@ -83,21 +89,24 @@ for f in $(find "$S" -name '*.ko') "$ROOT"/out/tpmods/*.ko "$ROOT"/out/oplusmods
 	llvm-strip --strip-debug -o "$K/$(basename "$f")" "$f"
 	SIGN "$K/$(basename "$f")"
 done
-# Left out of the boot: qcom-dload-mode (Qualcomm's crash-dump switch). With it loaded, the phone's
-# resets go through the crash-dump path and the RAM -- the ramoops log with it -- does not survive
+# Left out of the boot, with the logger (OP13_LOGGER=1) only: qcom-dload-mode (Qualcomm's crash-dump
+# switch). With it loaded, the phone's resets go through the crash-dump path and the RAM -- the ramoops log with it -- does not survive
 # them (test-15: the same forced reset kept the log of the image without our modules and lost the
 # full image's); its download_mode=0 even turns dump mode on until it probes. Without it the
 # bootloader's own setting stands, as in the image without modules. Nothing depends on it.
-# Also the SoC's GPU governors (governor_msm_adreno_tz, governor_gpubw_mon): KGSL (the OnePlus 15's)
+# Always: the SoC's GPU governors (governor_msm_adreno_tz, governor_gpubw_mon): KGSL (the OnePlus 15's)
 # registers its own copies of both, built from its own headers (env.sh's soc_autoconf keeps those
 # options from it). Loaded first, the SoC's took the name "msm-adreno-tz", KGSL's registration
 # failed with -EINVAL and KGSL turned GPU frequency scaling off ("Failed to add adreno tz governor:
 # -22", test-70). Nothing else uses them.
-# And qcom_dynamic_ramoops: all it does is register a "ramoops" device from the DT's ramoops-region,
-# and the built-in ramoops (op13_ramoops= / ramoops.* on the command line, prep_common.sh) has that
+# And, with the logger only, qcom_dynamic_ramoops: all it does is register a "ramoops" device from
+# the DT's ramoops-region, and the built-in ramoops (op13_ramoops= / ramoops.* on the command line, prep_common.sh) has that
 # device from the start: "cannot create duplicate filename '/devices/platform/ramoops'" and its
-# probe failed every boot (test-70). Nothing depends on it.
-for d in qcom-dload-mode governor_msm_adreno_tz governor_gpubw_mon qcom_dynamic_ramoops; do rm -f "$K/$d.ko"; done
+# probe failed every boot (test-70). Nothing depends on it. Without the logger both load as on the
+# stock kernel: its own ramoops (pstore) and crash-dump setting
+DROP="governor_msm_adreno_tz governor_gpubw_mon"
+[ "$LOGGER" = 1 ] && DROP="$DROP qcom-dload-mode qcom_dynamic_ramoops"
+for d in $DROP; do rm -f "$K/$d.ko"; done
 # modules the boot cannot do without: a techpack that failed to link leaves them out without stopping
 # its build (test-26 lost securemsm and msm_drm that way, and with them KeyMint and the display);
 # dwc3-msm and usb_f_gsi: USB, adb

@@ -6,6 +6,13 @@ set -e
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 C=$ROOT/src/common
 REF=$ROOT/ref_8550/kernel-6.18
+# The bring-up logger -- the RAM log in the stock kernel's ramoops place (op13_ramoops=, its pinned
+# start), the failed-BPF-load report, the boot deadline's task dump and the held restarts
+# (op13_hold_reboot) -- only with OP13_LOGGER=1 (the workflow's "logger" input): it kept a failed
+# boot's log for the next one, and with test-75 booting it is not built in by default. Without it
+# restarts and panics restart the phone as on the stock kernel (scripts/build_bootimg.sh).
+LOGGER=${OP13_LOGGER:-0}
+echo "logger: $([ "$LOGGER" = 1 ] && echo "built in (OP13_LOGGER=1)" || echo "off")"
 
 # display driver needs the DP/HDCP/HDMI helpers and the bridge connector built in
 KG=$C/init/Kconfig.gki
@@ -89,6 +96,7 @@ PY
 	echo "foreign module message capped"
 fi
 
+# (logger, OP13_LOGGER=1 only)
 # op13_ramoops=<size>@<address>: that RAM kept out of the kernel's hands from the start, for the
 # built-in ramoops (ramoops.mem_address= etc. on the command line). The stock 6.6 kernel's ramoops
 # region is allocated at boot (ramoops-region in the DT has no fixed address) and lands at
@@ -96,7 +104,7 @@ fi
 # for the stock kernel to show in /sys/fs/pstore after the next boot -- from the first printk on,
 # not only once the first-stage modules load.
 RO=$C/fs/pstore/ram.c
-if ! grep -q 'op13_ramoops' $RO; then
+if [ "$LOGGER" = 1 ] && ! grep -q 'op13_ramoops' $RO; then
 	perl -0pi -e 's|(#include <linux/module.h>\n)|$1#include <linux/memblock.h>\n|' $RO
 	cat >> $RO <<'EOF'
 
@@ -122,6 +130,7 @@ EOF
 	echo "op13_ramoops= reservation added"
 fi
 
+# (logger, OP13_LOGGER=1 only)
 # ramoops.console_pin=<bytes>: the console zone's first <bytes> are kept, the rest is the ring. With
 # nothing filtered, the 256 KB the stock layout gives the console held only the last ~80 s and lost
 # the boot's start (test-40's log began at 2.35 s). Once the zone is full, a write wraps to <bytes>
@@ -129,7 +138,7 @@ fi
 # the stock kernel shows it as before -- ring (older part), the pinned start, ring (newest part).
 RC=$C/fs/pstore/ram_core.c
 RI=$C/fs/pstore/ram_internal.h
-if ! grep -q 'op13: pinned start' $RC; then
+if [ "$LOGGER" = 1 ] && ! grep -q 'op13: pinned start' $RC; then
 	python3 -I - "$RC" "$RI" "$RO" <<'PY'
 import sys
 rc, ri, ro = sys.argv[1:4]
@@ -178,13 +187,14 @@ if grep -q 'pr_info("%pfwf: Fixed dependency cycle(s) with %pfwf' $DC; then
 	echo "fw_devlink cycle note: debug"
 fi
 
+# (logger, OP13_LOGGER=1 only)
 # A BPF program that fails to load: its name, type and error, and the end of the verifier's answer,
 # in the kernel log (pstore). Android's loaders log the answer only to logd, which a boot that never
 # finishes does not keep: test-43 stopped at the boot animation because OnePlus' oplus-netd.o did not
 # load (NetBpfLoad: "non-optional program failed to load") and netd waited for it for ever -- and
 # said nothing more. The first 16 failures get the verifier's text, the rest one line each.
 BS=$C/kernel/bpf/syscall.c
-if ! grep -q 'op13: failed program loads' $BS; then
+if [ "$LOGGER" = 1 ] && ! grep -q 'op13: failed program loads' $BS; then
 	python3 -I - "$BS" <<'PY'
 import sys
 p = sys.argv[1]
@@ -384,11 +394,12 @@ PY
 	echo "remoteproc auto-boot retry added"
 fi
 
+# (logger, OP13_LOGGER=1 only)
 # op13_deadline=<seconds>: a boot that has not started zygote by then logs where every blocked task
 # waits and every CPU's stack, for the ramoops log a Power+VolUp reset keeps. Once zygote has run,
 # it does nothing. It repeats every 60 s (5 more times), so the newest dump is at the ring's end.
 PA=$C/kernel/panic.c
-if ! grep -q 'op13_deadline' $PA; then
+if [ "$LOGGER" = 1 ] && ! grep -q 'op13_deadline' $PA; then
 	cat >> $PA <<'EOF'
 
 /* op13: see tools/prep_common.sh */
@@ -519,13 +530,14 @@ EOF
 	echo "op13_deadline= boot deadline added"
 fi
 
+# (logger, OP13_LOGGER=1 only)
 # op13_hold_reboot=1: a restart is held -- logged, and the task that asked sleeps for good -- instead of done. The
 # phone's own restart is a cold one that loses the RAM log, a Power+VolUp reset keeps it (test-15),
 # and a bring-up boot that gives up restarts on its own (test-23: into recovery after ~15 s): held,
 # its log is still in ramoops after the button reset. What userspace asked for (a recovery boot, its
 # reason in misc) is already written by then and still happens.
 RB=$C/kernel/reboot.c
-if ! grep -q 'op13_hold_reboot' $RB; then
+if [ "$LOGGER" = 1 ] && ! grep -q 'op13_hold_reboot' $RB; then
 	python3 -I - "$RB" <<'PY'
 import sys
 p = sys.argv[1]
