@@ -46,10 +46,30 @@ $C/scripts/config --file "$O/.config" $args -d STATIC_USERMODEHELPER \
 	-e RUST -e GENDWARFKSYMS -d MODULE_SIG_SHA1 -e MODULE_SIG_SHA256 --set-val LOG_BUF_SHIFT 18 \
 	-d HWMON -d CORESIGHT -e PID_IN_CONTEXTIDR -e CMDLINE_EXTEND \
 	--set-str LOCALVERSION "$KNAME" -d LOCALVERSION_AUTO
+# The performance tuning's configuration (perf/gki.conf, OP13_PERF=1, the default): ThinLTO among
+# it, and with it MODVERSIONS off (GENDWARFKSYMS reads DWARF from objects LTO leaves as bitcode) and
+# module BTF off -- so neither GENDWARFKSYMS nor MODULE_ALLOW_BTF_MISMATCH is checked then
+ROOT=$(cd "$(dirname "$0")/.." && pwd)
+PERF=${OP13_PERF:-1}
+PERF_SW=
+[ "$PERF" = 1 ] && PERF_SW=$(grep -vE '^[[:space:]]*(#|$)' "$ROOT/perf/gki.conf" | tr '\n' ' ')
+[ -n "$PERF_SW" ] && $C/scripts/config --file "$O/.config" $PERF_SW
 $M olddefconfig >> "$O/../gki-config.log" 2>&1
-for c in MEMCG_V1 RUST ASHMEM GENDWARFKSYMS DEBUG_INFO_DWARF5 DEBUG_INFO_BTF MODULE_ALLOW_BTF_MISMATCH MODULE_SIG_SHA256 CMDLINE_EXTEND; do
+CHECK="MEMCG_V1 RUST ASHMEM GENDWARFKSYMS DEBUG_INFO_DWARF5 DEBUG_INFO_BTF MODULE_ALLOW_BTF_MISMATCH MODULE_SIG_SHA256 CMDLINE_EXTEND"
+[ "$PERF" = 1 ] && CHECK=$(echo " $CHECK " | sed -e 's/ GENDWARFKSYMS / /' -e 's/ MODULE_ALLOW_BTF_MISMATCH / /')
+for c in $CHECK; do
 	grep -q "^CONFIG_$c=y" "$O/.config" || { echo "config_gki: CONFIG_$c did not take"; exit 1; }
 done
+if [ "$PERF" = 1 ]; then
+	grep -vE '^[[:space:]]*(#|$)' "$ROOT/perf/gki.conf" | while read -r op name val; do
+		case "$op" in
+		-e) grep -q "^CONFIG_$name=y" "$O/.config" ;;
+		-d) ! grep -qE "^CONFIG_$name=[ym]" "$O/.config" ;;
+		--set-val) grep -qx "CONFIG_$name=$val" "$O/.config" ;;
+		--set-str) grep -qx "CONFIG_$name=\"$val\"" "$O/.config" ;;
+		esac || { echo "config_gki: perf/gki.conf: $op $name $val did not take"; exit 1; }
+	done
+fi
 grep -q '^CONFIG_CMDLINE=".*kvm-arm.mode=protected.*bootconfig' "$O/.config" \
 	|| { echo "config_gki: gki_defconfig's command line is gone: $(grep '^CONFIG_CMDLINE=' "$O/.config")"; exit 1; }
 for c in $GKI_MODS; do
@@ -63,4 +83,4 @@ for c in HWMON CORESIGHT; do
 	grep -q "^# CONFIG_$c is not set" "$O/.config" || { echo "config_gki: CONFIG_$c still on"; exit 1; }
 done
 grep -q '^CONFIG_PID_IN_CONTEXTIDR=y' "$O/.config" || { echo "config_gki: CONFIG_PID_IN_CONTEXTIDR did not take"; exit 1; }
-echo "config_gki: ok ($(grep '^CONFIG_MODULE_SIG_HASH' "$O/.config"))"
+echo "config_gki: ok ($(grep '^CONFIG_MODULE_SIG_HASH' "$O/.config")$([ "$PERF" = 1 ] && echo ", perf/gki.conf: $(grep -cvE '^[[:space:]]*(#|$)' "$ROOT/perf/gki.conf") switches"))"

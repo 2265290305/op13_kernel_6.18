@@ -13,6 +13,11 @@ REF=$ROOT/ref_8550/kernel-6.18
 # restarts and panics restart the phone as on the stock kernel (scripts/build_bootimg.sh).
 LOGGER=${OP13_LOGGER:-0}
 echo "logger: $([ "$LOGGER" = 1 ] && echo "built in (OP13_LOGGER=1)" || echo "off")"
+# The performance tuning (tools/perf_tune.py, perf/; from walunt236/op13_kernel_6.18): ADIOS, BBRv3,
+# the Oryon code generation, -O3 on the hot paths, ThinLTO, AutoFDO, LZ4 with NEON, f2fs and
+# scheduler tunables -- with OP13_PERF=1, the default (the workflow's "perf" input)
+PERF=${OP13_PERF:-1}
+echo "performance tuning: $([ "$PERF" = 1 ] && echo "on (OP13_PERF=1)" || echo "off")"
 
 # display driver needs the DP/HDCP/HDMI helpers and the bridge connector built in
 KG=$C/init/Kconfig.gki
@@ -879,6 +884,9 @@ if ! grep -q 'COMMAND_LINE_SIZE	4096' $CL; then
 fi
 
 # KernelSU is not built in: the official one is a loadable module (scripts/build_ksu_lkm.sh)
+
+# the performance tuning (above)
+[ "$PERF" = 1 ] && python3 -I "$ROOT/tools/perf_tune.py" "$C" "$ROOT/perf"
 
 # built-in initramfs (our module layer) unpacked after the bootloader's ramdisks, so it wins
 python3 -I - "$REF" "$C" <<'PY'
