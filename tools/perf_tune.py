@@ -162,11 +162,13 @@ def thinlto():
     # Rust with BTF under LTO: pahole excludes the Rust units by language
     edit("init/Kconfig", "depends on !DEBUG_INFO_BTF || (PAHOLE_HAS_LANG_EXCLUDE && !LTO)",
          "depends on !DEBUG_INFO_BTF || PAHOLE_HAS_LANG_EXCLUDE")
-    # the ThinLTO backend: its cache in the object tree, -O3 code generation for the kernel (not for
+    # the ThinLTO backend: its cache in the object tree, its parallel jobs capped when OP13_LTO_JOBS
+    # is set (CI: the runner's memory), -O3 code generation for the kernel (not for
     # external modules: qca_cld3_peach_v2's stack), the Oryon tuning's inlining
     edit("Makefile", "KBUILD_LDFLAGS += -mllvm -import-instr-limit=5\n",
          "# op13 perf: the ThinLTO backend (tools/perf_tune.py)\n"
          "KBUILD_LDFLAGS += --thinlto-cache-dir=$(objtree)/.thinlto-cache --thinlto-cache-policy=cache_size_bytes=8g "
+         "$(if $(OP13_LTO_JOBS),--thinlto-jobs=$(OP13_LTO_JOBS)) "
          "$(if $(KBUILD_EXTMOD),,--lto-CGO3) "
          "-mllvm -import-instr-limit=300 -mllvm -inline-threshold=300 -mllvm -inlinehint-threshold=500 "
          "-mllvm -unroll-threshold=300 -mllvm -partial-unrolling-threshold=16 "
