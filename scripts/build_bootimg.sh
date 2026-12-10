@@ -108,11 +108,7 @@ done
 # stock kernel: its own ramoops (pstore) and crash-dump setting
 DROP="governor_msm_adreno_tz governor_gpubw_mon"
 [ "$LOGGER" = 1 ] && DROP="$DROP qcom-dload-mode qcom_dynamic_ramoops"
-# and the performance tuning's (perf/mods-drop.txt, OP13_PERF=1): other Wi-Fi builds, other chips'
-# clocks and pins, a lock torture test, the OnePlus Pad's keyboard
-if [ "${OP13_PERF:-1}" = 1 ]; then DROP="$DROP $(grep -vE '^[[:space:]]*(#|$)' "$ROOT/perf/mods-drop.txt" | tr '\n' ' ')"; fi
-# (under either spelling: the build names some gcc-tuna.ko, modules.load gcc_tuna)
-for d in $DROP; do rm -f "$K/$d.ko" "$K/${d//-/_}.ko" "$K/${d//_/-}.ko"; done
+for d in $DROP; do rm -f "$K/$d.ko"; done
 # modules the boot cannot do without: a techpack that failed to link leaves them out without stopping
 # its build (test-26 lost securemsm and msm_drm that way, and with them KeyMint and the display);
 # dwc3-msm and usb_f_gsi: USB, adb

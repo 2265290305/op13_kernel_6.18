@@ -107,9 +107,9 @@ From test-79 on, the kernel is built with the performance tuning from [walunt236
 | Network | BBRv3 with `fq` as the default TCP congestion control |
 | Memory | zram with lz4 (lz4hc for recompression), DAMON reclaim, a lower dentry-cache pressure |
 | Scheduling | 6.18's lazy preemption, `NEXT_BUDDY` and `LB_MIN`, lazy RCU callbacks off the busy CPUs, power-efficient workqueues |
-| Overhead | Debug and hardening options with a cost on hot paths off (UBSAN, `FORTIFY_SOURCE`, list hardening, KFENCE sampling, `init_on_alloc`, page shuffling, the usercopy checks), a larger SELinux access cache, other CPUs' errata, unused subsystems, and ~40 modules the OnePlus 13 doesn't use ([`perf/mods-drop.txt`](perf/mods-drop.txt)) |
+| Overhead | Debug and hardening options with a cost on hot paths off (UBSAN, `FORTIFY_SOURCE`, list hardening, KFENCE sampling, `init_on_alloc`, page shuffling, the usercopy checks), a larger SELinux access cache, other CPUs' errata, and subsystems nothing on the phone loads |
 
-Left out from the fork: lazy IOMMU flushing (the stock kernel flushes strictly, and mobile data runs through the SMMU), NoMount, the LZ4-compressed driver layer (zstd keeps `boot-full` well inside the 96 MB partition), and its build and CI changes. Its ADIOS and BBRv3 patches are rebased onto 6.18.67. tmpfs extended attributes aren't part of the tuning: every build has them.
+Left out from the fork: lazy IOMMU flushing (the stock kernel flushes strictly, and mobile data runs through the SMMU), NoMount, the LZ4-compressed driver layer (zstd keeps `boot-full` well inside the 96 MB partition), its removal of ~40 drivers the stock kernel loads (Wi-Fi and mobile data failed with it, [#2](https://github.com/palazik/op13_kernel_6.18/issues/2)), and its build and CI changes. Its ADIOS and BBRv3 patches are rebased onto 6.18.67. tmpfs extended attributes aren't part of the tuning: every build has them.
 
 ### Notable fixes
 
@@ -166,7 +166,7 @@ Each CI run produces three images in its artifacts. Only `boot-full` is released
 - **Qualcomm** — the SoC and techpack drivers.
 - **Google** — [Android Common Kernel](https://android.googlesource.com/kernel/common), [clang](https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86) and [mkbootimg](https://android.googlesource.com/platform/system/tools/mkbootimg).
 - **[JlANBA/op13_kernel_6.18](https://github.com/JlANBA/op13_kernel_6.18)** — the fix that makes `boot-full.img` flashable (a zstd-compressed driver layer that fits the 96 MB boot partition, and GKI's own kernel command line kept), and the official KernelSU module build (`scripts/build_ksu_lkm.sh`).
-- **[walunt236/op13_kernel_6.18](https://github.com/walunt236/op13_kernel_6.18)** — the performance tuning ([`perf/`](perf), [`tools/perf_tune.py`](tools/perf_tune.py)): its configuration, source changes, AutoFDO profile, NEON LZ4 and module trimming, and the fixed build locale (`LC_ALL` in `scripts/env.sh`).
+- **[walunt236/op13_kernel_6.18](https://github.com/walunt236/op13_kernel_6.18)** — the performance tuning ([`perf/`](perf), [`tools/perf_tune.py`](tools/perf_tune.py)): its configuration, source changes, AutoFDO profile and NEON LZ4, and the fixed build locale (`LC_ALL` in `scripts/env.sh`).
 - **[firelzrd/adios](https://github.com/firelzrd/adios)** (Masahito Suzuki) — the ADIOS I/O scheduler; **[google/bbr](https://github.com/google/bbr)** — BBRv3.
 - **[palazik/android_kernel_common_oneplus_sm8750](https://github.com/palazik/android_kernel_common_oneplus_sm8750)** — the OnePlus 13 6.6 kernel this port starts from.
 

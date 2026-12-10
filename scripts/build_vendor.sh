@@ -393,7 +393,7 @@ PY
 
 # the wanted modules no pass has built yet (stock lists, less what exists): one name a line
 still_wanted() {
-	O=$O ROOT=$ROOT python3 -I - "$1" "$HAVE" "$OUTM" "$ST/first_stage.load" "$ST/vendor_dlkm.load" "$ST/system_dlkm.load" \
+	O=$O python3 -I - "$1" "$HAVE" "$OUTM" "$ST/first_stage.load" "$ST/vendor_dlkm.load" "$ST/system_dlkm.load" \
 		"$ST/../no-source.txt" <<'PY'
 import os, sys
 out, have, outm, *lists = sys.argv[1:]
@@ -407,10 +407,6 @@ builtin = os.path.join(os.environ.get("O", ""), "modules.builtin")
 if os.path.isfile(builtin):
 	got |= {c(l) for l in open(builtin) if l.strip()}
 skip = {c(l) for l in open(nosrc) if l.strip() and not l.startswith("#")} if os.path.isfile(nosrc) else set()
-# the performance tuning's (perf/mods-drop.txt, OP13_PERF=1): no use on the OnePlus 13
-drop = os.path.join(os.environ.get("ROOT", ""), "perf", "mods-drop.txt")
-if os.environ.get("OP13_PERF", "1") == "1" and os.path.isfile(drop):
-	skip |= {c(l) for l in open(drop) if l.strip() and not l.startswith("#")}
 want = []
 for l in lists:
 	for line in open(l):
