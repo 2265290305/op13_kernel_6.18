@@ -207,5 +207,7 @@ jobs:
           done
           [ -f dist/boot-full.img ] || { echo "::error::no boot-full.img"; fail=1; }
           [ -f dist/android17-6.18_kernelsu.ko ] || { echo "::error::no android17-6.18_kernelsu.ko"; fail=1; }
+          # no OnePlus driver silently from the OnePlus 15 tree unless reviewed (scripts/check_op15_fallback.sh)
+          bash scripts/check_op15_fallback.sh || fail=1
           [ -z "$fail" ] && echo "every step built; boot-full.img is there"
           [ -z "$fail" ]

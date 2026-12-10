@@ -108,6 +108,11 @@ done
 # stock kernel: its own ramoops (pstore) and crash-dump setting
 DROP="governor_msm_adreno_tz governor_gpubw_mon"
 [ "$LOGGER" = 1 ] && DROP="$DROP qcom-dload-mode qcom_dynamic_ramoops"
+# And oplus_bsp_memleak_detect, a debug module: the OnePlus 13's does not build on 6.18 (mm/slab.h
+# internals), and the OnePlus 15's carries 6.12 copies of the slab allocator's structures (which 6.18
+# changed: sheaves, barn) and hooks kmalloc_slab when it loads (kmalloc_debug=1): slab corruption.
+# Nothing depends on it (walunt236/op13_kernel_6.18, 53d169b)
+DROP="$DROP oplus_bsp_memleak_detect"
 for d in $DROP; do rm -f "$K/$d.ko"; done
 # modules the boot cannot do without: a techpack that failed to link leaves them out without stopping
 # its build (test-26 lost securemsm and msm_drm that way, and with them KeyMint and the display);

@@ -885,6 +885,23 @@ fi
 
 # KernelSU is not built in: the official one is a loadable module (scripts/build_ksu_lkm.sh)
 
+# f2fs: the tracepoints the OnePlus 13's io_metrics (oplus_bsp_storage_io_metrics) probes, exported --
+# ACK 6.18 exports none, its build failed at modpost and the OnePlus 15's copy, without the f2fs
+# metrics, was shipped (walunt236/op13_kernel_6.18, f522388)
+FS=$C/fs/f2fs/super.c
+if ! grep -q 'op13: io_metrics' $FS; then
+	python3 -I - "$FS" <<'PY2'
+import sys
+p = sys.argv[1]; t = open(p).read()
+a = "#undef CREATE_TRACE_POINTS\n"
+assert t.count(a) == 1, "f2fs super.c: anchor"
+open(p, "w").write(t.replace(a, a + "/* op13: io_metrics probes these from a module (tools/prep_common.sh) */\n" + "".join(
+    f"EXPORT_TRACEPOINT_SYMBOL_GPL({n});\n" for n in ("f2fs_issue_discard", "f2fs_gc_begin", "f2fs_gc_end",
+    "f2fs_write_checkpoint", "f2fs_sync_file_enter", "f2fs_sync_file_exit"))))
+PY2
+	echo "f2fs: io_metrics' tracepoints exported"
+fi
+
 # the performance tuning (above)
 [ "$PERF" = 1 ] && python3 -I "$ROOT/tools/perf_tune.py" "$C" "$ROOT/perf"
 

@@ -901,6 +901,27 @@ EDITS = [
     ("datarmnet-ext/perf/rmnet_perf_tcp.c",
      "__inet6_lookup_established(net,&\ntcp_hashinfo,&DATARMNET3396919a68->",
      "__inet6_lookup_established(net,\n&DATARMNET3396919a68->"),
+    # more of the OnePlus 13's own that failed on 6.18 and were replaced by the OnePlus 15's
+    # (walunt236/op13_kernel_6.18, f522388):
+    # mm_osvelte: do_send_sig_info is not exported on 6.18 -- and the OnePlus 13's zram_opt, uxmem_opt
+    # and others link against this mm_osvelte, so the OnePlus 15's mixed the two trees. kill_pid() on
+    # the thread group with priv=1 reaches do_send_sig_info(..., PIDTYPE_TGID) the same way
+    ("mm_osvelte/lowmem-dbg.c",
+     "\t\tdo_send_sig_info(SIGABRT, SEND_SIG_PRIV, bad_process, PIDTYPE_TGID);\n",
+     "\t\t/* op13: do_send_sig_info is not exported on 6.18; the same TGID-wide, privileged send */\n"
+     "\t\tkill_pid(task_tgid(bad_process), SIGABRT, 1);\n"),
+    # shutdown_detect: the OnePlus 15's lacks the 102/103 trigger commands, the restore of the last
+    # shutdown record and the high-temperature-aging guard. No bd_inode since 6.10: bd_mapping's host
+    # is the block device's inode (as the OnePlus 15's 6.12 copy has it, which is left alone)
+    ("shutdown_detect/shutdown_detect.c",
+     "\tdev_map_file.f_mapping = bdev->bd_inode->i_mapping;\n"
+     "\tdev_map_file.f_flags = O_DSYNC | __O_SYNC | O_NOATIME;\n"
+     "\tdev_map_file.f_inode = bdev->bd_inode;\n",
+     "\t/* op13: no bd_inode since 6.10 -- the bdev inode is bd_mapping's host */\n"
+     "\tdev_map_file.f_mapping = bdev->bd_mapping->host->i_mapping;\n"
+     "\tdev_map_file.f_flags = O_DSYNC | __O_SYNC | O_NOATIME;\n"
+     "\tdev_map_file.f_inode = bdev->bd_mapping->host;\n",
+     "bdev_file_open_by_dev(dev, BLK_OPEN_READ | BLK_OPEN_WRITE | BLK_OPEN_EXCL, THIS_MODULE, NULL)"),
 ]
 
 
