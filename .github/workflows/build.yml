@@ -155,6 +155,8 @@ jobs:
         run: |
           ccache -s || true
           mkdir -p dist/gki dist/soc dist/logs
+          # the KernelSU module that stops ColorOS' HMBird manager (tools/ksu-hmbird-off)
+          (cd tools/ksu-hmbird-off && zip -qr ../../dist/op13-hmbird-off.zip .) || true
           cp out/gki/arch/arm64/boot/Image out/gki/.config out/gki/Module.symvers \
             out/gki/include/config/kernel.release dist/gki/ 2>/dev/null || true
           [ -d out/gki-staging ] && cp -r out/gki-staging dist/gki/ || true

@@ -33,6 +33,8 @@ Everything below works on test-78, on ColorOS 16 and 17.
 ## Known issues
 
 - **Mobile network can drop after about a day:** after more than about 24 hours powered on, the SIM sometimes loses its network until the phone restarts (reported on ColorOS 17, test-78 and earlier). The stock 6.6 kernel doesn't do this, so it's this kernel's. The cause isn't known yet: if it happens to you, save the logs from [Reporting problems](#reporting-problems) **before** restarting (a restart clears them) and open an issue.
+- **Mobile data sometimes doesn't connect after boot** ([#3](https://github.com/palazik/op13_kernel_6.18/issues/3), test-78): every data call is refused at once on the phone (`ERROR_UNSPECIFIED`), until a restart. test-78 shipped the OnePlus 15's `rmnet_shs` and `rmnet_perf`; test-79 has the OnePlus 13's own. If it still happens, save `logcat -b radio -b main` and `dmesg` before restarting.
+- **ColorOS' HMBird manager crash loop:** `oplusHmbirdBpfManager` starts only on 6.18 kernels and the OnePlus 13's ROM lacks its plugin, so it restarts hundreds of times a boot; install `op13-hmbird-off.zip` in KernelSU ([Root](#root-kernelsu)).
 
 Each release's notes list what changed and anything known to be broken in that build.
 
@@ -64,6 +66,8 @@ From test-78 on, the kernel has no root built in. Root comes from the official K
 3. Download `android17-6.18_kernelsu.ko` from the same release as the kernel image.
 4. In the manager: **Install** → **Select a file** → pick `init_boot.img`, then **Select LKM** → pick `android17-6.18_kernelsu.ko`. The patched image lands in `Download`.
 5. Flash it: `fastboot flash init_boot kernelsu_patched_*.img`, then boot the 6.18 kernel as above.
+
+ColorOS starts its HMBird manager (`oplusHmbirdBpfManager`) on any 6.18 kernel, but the OnePlus 13's ROM lacks the plugin it needs there: it crashes every few seconds, and each round resets Android's server-pushed feature flags. The KernelSU module `op13-hmbird-off.zip` ([`tools/ksu-hmbird-off`](tools/ksu-hmbird-off), in each build's artifacts) stops it after boot; OnePlus' scheduler module itself runs as on the stock kernel.
 
 Use the `.ko` from the same release as the kernel: it's built for that exact kernel. The patched `init_boot` also boots your stock 6.6 kernel normally, just without root, because KernelSU skips a module that doesn't load. To remove root, flash your stock `init_boot`.
 
