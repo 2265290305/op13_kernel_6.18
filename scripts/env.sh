@@ -6,6 +6,11 @@ S=$ROOT/src/soc			# Qualcomm/OnePlus SoC modules (sm8850 tree, built for sun)
 REF=$ROOT/ref_8550/kernel-6.18	# the reference port's helpers
 J=${JOBS:-$(nproc)}
 
+# one collation everywhere (CI's C.UTF-8): the module and symbol lists are compared with sort and
+# comm, and a host locale that collates differently could drop names from them -- modules then left
+# out without an error (walunt236/op13_kernel_6.18, 2ee7f34)
+export LC_ALL=C.UTF-8
+
 # the compiler: Google's clang-r584948c (22.0.1) when scripts/get_clang.sh fetched it, else LLVM 22
 # from apt.llvm.org (what CI installs), else whatever clang is on PATH
 for CLANG_DIR in "$ROOT/toolchain/clang-r584948c/bin" /usr/lib/llvm-22/bin; do
