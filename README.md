@@ -2,7 +2,7 @@
 
 A port of Google's Android Common Kernel **6.18** to the **OnePlus 13** (Snapdragon 8 Elite, SM8750 / `sun`), with all of the phone's vendor drivers rebuilt for 6.18.
 
-**Status:** boots to ColorOS 16 and 17 with everything tested working. Latest build: **test-76** (2026-12-08) on 6.18.65, with no bugs reported; it can be flashed as well as run with `fastboot boot`. Builds are test releases.
+**Status:** boots to ColorOS 16 and 17 with everything tested working. Latest build: **test-78** (2026-12-10) on 6.18.67, with the official KernelSU; one known issue (below). It can be flashed as well as run with `fastboot boot`. Builds are test releases.
 
 | | |
 |:--|:--|
@@ -14,7 +14,7 @@ A port of Google's Android Common Kernel **6.18** to the **OnePlus 13** (Snapdra
 
 ## Features
 
-Everything below works on test-76, on ColorOS 16 and 17.
+Everything below works on test-78, on ColorOS 16 and 17.
 
 - **Display and touch** — the OnePlus 13's own display driver with OnePlus' display extension: brightness, AOD and full-screen AOD
 - **GPU** — Adreno 830, the OnePlus 13's GPU configuration, with GPU frequency scaling (`msm-adreno-tz`); screenshots and screen effects work
@@ -30,7 +30,7 @@ Everything below works on test-76, on ColorOS 16 and 17.
 
 ## Known issues
 
-- No bugs reported on test-76.
+- **Mobile network can drop after about a day:** after more than about 24 hours powered on, the SIM sometimes loses its network until the phone restarts (reported on ColorOS 17, test-78 and earlier). The stock 6.6 kernel doesn't do this, so it's this kernel's. The cause isn't known yet: if it happens to you, save the logs from [Reporting problems](#reporting-problems) **before** restarting (a restart clears them) and open an issue.
 
 Each release's notes list what changed and anything known to be broken in that build.
 
@@ -55,7 +55,7 @@ To go back, flash your stock `boot`.
 
 ### Root (KernelSU)
 
-From test-77 on, the kernel has no root built in. Root comes from the official KernelSU, loaded as a module by a patched `init_boot`. Up to test-76, KernelSU ([BakaSU](https://github.com/Baka-SU/BakaSU)) is built into the kernel instead, with its own manager app. You set this up once per ROM version:
+From test-78 on, the kernel has no root built in. Root comes from the official KernelSU, loaded as a module by a patched `init_boot`. Up to test-76, KernelSU ([BakaSU](https://github.com/Baka-SU/BakaSU)) is built into the kernel instead, with its own manager app. You set this up once per ROM version:
 
 1. Install the KernelSU manager app from its [releases](https://github.com/tiann/KernelSU/releases).
 2. Get your ROM's stock `init_boot.img`, either from your ROM's OTA package or with [`tools/remote_payload.py`](tools/remote_payload.py).
