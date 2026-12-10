@@ -884,6 +884,23 @@ EDITS = [
      "\t\tif (ev->props.err_cb)\t/* op13: none on a ring not allocated (scripts/oplus_fix.py) */\n"
      "\t\t\tev->props.err_cb(&evt_notify);\n"
      "\t\telse\n\t\t\tGSIERR(\"ev %u not allocated: error 0x%x ignored\\n\", log->virt_idx, err);\n"),
+    # datarmnet-ext, the OnePlus 13's own copy (obfuscated; the reference's rules in k618_tp_fix.py
+    # only match the OnePlus 15's plain source): rmnet_shs and rmnet_perf failed to build and the
+    # OnePlus 15's were shipped instead (every build up to test-78) -- an rmnet_shs whose /proc/shs has
+    # only rmnet_shs_global, while the stock shsusrd maps rmnet_shs_caps/flows/fflows/netdev and so
+    # reconnected for ever. Line breaks kept. From walunt236/op13_kernel_6.18 (a4b0ea7, rmnet_shs)
+    # softnet_data's atomic_t dropped is struct numa_drop_counters drop_counters since 6.18, written
+    # through numa_drop_add() as net/core/dev.c does
+    ("datarmnet-ext/shs/rmnet_shs_main.c",
+     "rps_input_queue_head_incr(DATARMNETe95ad852b4);atomic_inc(&DATARMNETe95ad852b4->\ndropped);",
+     "rps_input_queue_head_incr(DATARMNETe95ad852b4);numa_drop_add(&DATARMNETe95ad852b4->\ndrop_counters,1);"),
+    # the established-socket lookups lost their hashinfo argument in 6.18: the netns carries the table
+    ("datarmnet-ext/perf/rmnet_perf_tcp.c",
+     "inet_lookup_established(net,&tcp_hashinfo,DATARMNET3396919a68->",
+     "inet_lookup_established(net,DATARMNET3396919a68->"),
+    ("datarmnet-ext/perf/rmnet_perf_tcp.c",
+     "__inet6_lookup_established(net,&\ntcp_hashinfo,&DATARMNET3396919a68->",
+     "__inet6_lookup_established(net,\n&DATARMNET3396919a68->"),
 ]
 
 
