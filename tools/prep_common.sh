@@ -885,6 +885,22 @@ fi
 
 # KernelSU is not built in: the official one is a loadable module (scripts/build_ksu_lkm.sh)
 
+# NoMount built in (src/nomount, scripts/fetch.sh pins it) as fs/nomount, wired the way its
+# kernel/setup.sh does (a link, its Makefile line, its Kconfig in the file systems menu); CONFIG_NOMOUNT
+# in tools/config_gki.sh. The link keeps NoMount's own git tree, which its Makefile reads its version from
+NM_SRC=$ROOT/src/nomount/kernel/src
+[ -f "$NM_SRC/Kconfig" ] || { echo "NoMount: $NM_SRC missing (scripts/fetch.sh)"; exit 1; }
+ln -sfn ../../nomount/kernel/src "$C/fs/nomount"
+[ -f "$C/fs/nomount/Kconfig" ] || { echo "NoMount: fs/nomount link broken"; exit 1; }
+grep -q 'nomount/' "$C/fs/Makefile" || printf '\nobj-$(CONFIG_NOMOUNT) += nomount/\n' >> "$C/fs/Makefile"
+if ! grep -q 'source "fs/nomount/Kconfig"' "$C/fs/Kconfig"; then
+	# before the last endmenu (the file systems menu)
+	n=$(grep -n '^endmenu' "$C/fs/Kconfig" | tail -1 | cut -d: -f1)
+	sed -i "${n}i source \"fs/nomount/Kconfig\"" "$C/fs/Kconfig"
+fi
+[ "$(grep -c 'source "fs/nomount/Kconfig"' "$C/fs/Kconfig")" = 1 ] || { echo "NoMount: Kconfig edit failed"; exit 1; }
+echo "NoMount: $(git -C "$ROOT/src/nomount" describe --tags) as fs/nomount"
+
 # the performance tuning (above)
 [ "$PERF" = 1 ] && python3 -I "$ROOT/tools/perf_tune.py" "$C" "$ROOT/perf"
 
