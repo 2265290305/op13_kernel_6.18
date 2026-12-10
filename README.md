@@ -33,7 +33,7 @@ Everything below works on test-78, on ColorOS 16 and 17.
 ## Known issues
 
 - **Mobile network can drop after about a day:** after more than about 24 hours powered on, the SIM sometimes loses its network until the phone restarts (reported on ColorOS 17, test-78 and earlier). The stock 6.6 kernel doesn't do this, so it's this kernel's. The cause isn't known yet: if it happens to you, save the logs from [Reporting problems](#reporting-problems) **before** restarting (a restart clears them) and open an issue.
-- **ColorOS' HMBird manager crash loop:** `oplusHmbirdBpfManager` starts only on 6.18 kernels, and the OnePlus 13's ROM lacks the plugin it needs there, so it restarts every few seconds. Being looked into.
+- **ColorOS' HMBird manager restarts in a loop (ColorOS 17):** ColorOS starts `oplusHmbirdBpfManager` on any 6.18 kernel (its `system_ext` init script), but the OnePlus 13's ROM doesn't have the plugin it then needs (`libhmbirdm.so`, the `vendor.oplus.hmbird` APEX), so it exits and init restarts it every few seconds. On the stock 6.6 kernel it never starts. It's ColorOS' and can't be fixed from the kernel; nothing else is affected.
 
 Each release's notes list what changed and anything known to be broken in that build.
 
