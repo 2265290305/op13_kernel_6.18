@@ -60,6 +60,34 @@ FIXES = [
         "op13: kern_path",
     ),
 
+    # Wi-Fi: cnss2 (built from this tree) calls back into qca_cld3_peach_v2 (built from the OnePlus
+    # 15's, check_op15_fallback.sh) through struct cnss_wlan_driver.update_status. The two trees'
+    # cnss2.h declare it with different second parameters: uint32_t here, enum cnss_driver_status in
+    # the OnePlus 15's, which qcacld's pld_pcie_uevent() is written against. The same ABI, but kCFI
+    # hashes the prototype (0x88c0ad96 here, 0xba009050 for the target), so the call trapped and
+    # panicked: "CFI failure at cnss_pci_update_status ... (target: pld_pcie_uevent ...)" on every
+    # reboot (cnss_reboot_notifier sends CNSS_FW_DOWN, after init's shutdown), and on a Wi-Fi firmware
+    # recovery (CNSS_RECOVERY) too. C takes either prototype for the other (the enum's compatible type
+    # is unsigned int), so nothing warned at build time. This tree's header gets the OnePlus 15's
+    # prototype, and so does this tree's own qcacld (pass 1 tries it first): whichever qcacld is
+    # built, both sides hash the same
+    (
+        "vendor/qcom/opensource/wlan/platform/inc/cnss2.h",
+        "\tvoid (*update_status)(struct pci_dev *pdev, uint32_t status);\n",
+        "\tvoid (*update_status)(struct pci_dev *pdev,\t/* op13: qcacld's prototype, for kCFI (scripts/vendor_fix.py) */\n"
+        "\t\t\t      enum cnss_driver_status status);\n",
+        "op13: qcacld's prototype, for kCFI",
+    ),
+    # (the marker is the enum parameter itself: the OnePlus 15 tree's copy, which the --only qcacld
+    # run also matches, has it already and is left alone)
+    (
+        "vendor/qcom/opensource/wlan/qcacld-3.0/core/pld/src/pld_pcie.c",
+        "static void pld_pcie_uevent(struct pci_dev *pdev, uint32_t status)\n",
+        "static void pld_pcie_uevent(struct pci_dev *pdev,\t/* op13: cnss2.h's prototype, for kCFI (scripts/vendor_fix.py) */\n"
+        "\t\t\t    enum cnss_driver_status status)\n",
+        "enum cnss_driver_status status)",
+    ),
+
     # display: sde_crtc's enable called drm_crtc_set_max_vblank_count(crtc, INT_MAX) every time the
     # CRTC came on. DRM wants that while vblank is off (inmodeset); some screen-on paths do not turn it
     # off first, and it warned (drm_vblank.c, a full stack and module list) on screen on. The value is

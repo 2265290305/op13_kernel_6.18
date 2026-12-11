@@ -584,6 +584,11 @@ if [ "$n" -gt 0 ]; then
 	python3 -I "$ROOT/scripts/vendor_fix.py" --only qcacld "$P2/tree"
 	grep -q "op13: rate-limited" "$P2/tree/vendor/qcom/opensource/wlan/qcacld-3.0/components/pmo/core/src/wlan_pmo_suspend_resume.c" \
 		|| { echo "build_vendor: the OnePlus 15 Wi-Fi's rate limits did not land"; exit 1; }
+	# the OnePlus 13 tree's cnss2.h has this qcacld's update_status prototype (scripts/vendor_fix.py,
+	# kCFI): should the callback change here, that fix must follow
+	grep -A1 '^static void pld_pcie_uevent(struct pci_dev \*pdev,' "$P2/tree/vendor/qcom/opensource/wlan/qcacld-3.0/core/pld/src/pld_pcie.c" \
+		| grep -q 'enum cnss_driver_status status)' \
+		|| { echo "build_vendor: the OnePlus 15 qcacld's pld_pcie_uevent no longer takes enum cnss_driver_status: scripts/vendor_fix.py's cnss2.h fix must follow"; exit 1; }
 	build "$P2" "$W/wanted2.txt" vendor/oplus vendor/qcom/opensource
 fi
 
