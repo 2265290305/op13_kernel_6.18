@@ -902,6 +902,22 @@ PY2
 	echo "f2fs: io_metrics' tracepoints exported"
 fi
 
+# binder logs "ioctl %x %lx returned %d" for every ioctl that fails except with -EINTR; -EAGAIN is
+# how a non-blocking BINDER_WRITE_READ says there is no work (4928 lines in 42 minutes, all of them
+# c0306201 returning -11), and joins it. Every other error is logged as before
+# (walunt236/op13_kernel_6.18, e408d28)
+BD=$C/drivers/android/binder.c
+if ! grep -q 'op13: -EAGAIN is no error' $BD; then
+	python3 -I - "$BD" <<'PY2'
+import sys
+p = sys.argv[1]; t = open(p).read()
+a = "\tif (ret && ret != -EINTR)\n\t\tpr_info(\"%d:%d ioctl %x %lx returned %d\\n\", proc->pid, current->pid, cmd, arg, ret);\n"
+assert t.count(a) == 1, "binder.c: anchor"
+open(p, "w").write(t.replace(a, a.replace("ret != -EINTR)", "ret != -EINTR && ret != -EAGAIN)\t/* op13: -EAGAIN is no error (tools/prep_common.sh) */"), 1))
+PY2
+	echo "binder: -EAGAIN not logged as a failed ioctl"
+fi
+
 # NoMount built in (src/nomount, scripts/fetch.sh pins it) as fs/nomount, wired the way its
 # kernel/setup.sh does (a link, its Makefile line, its Kconfig in the file systems menu); CONFIG_NOMOUNT
 # in tools/config_gki.sh. The link keeps NoMount's own git tree, which its Makefile reads its version from

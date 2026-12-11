@@ -580,6 +580,10 @@ echo "build_vendor: pass 1 built $ok; $n still wanted, from the OnePlus 15's 6.1
 if [ "$n" -gt 0 ]; then
 	P2=$W/op15
 	prepare "$P2" "$ROOT/src/mods8850" 6.12
+	# Wi-Fi comes from this tree (check_op15_fallback.sh): its log floods too (scripts/vendor_fix.py)
+	python3 -I "$ROOT/scripts/vendor_fix.py" --only qcacld "$P2/tree"
+	grep -q "op13: rate-limited" "$P2/tree/vendor/qcom/opensource/wlan/qcacld-3.0/components/pmo/core/src/wlan_pmo_suspend_resume.c" \
+		|| { echo "build_vendor: the OnePlus 15 Wi-Fi's rate limits did not land"; exit 1; }
 	build "$P2" "$W/wanted2.txt" vendor/oplus vendor/qcom/opensource
 fi
 
