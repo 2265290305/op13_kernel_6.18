@@ -47,7 +47,7 @@ fastboot boot boot-full-testNN.img
 
 Using `fastboot boot` is recommended: it runs the kernel once from RAM, and your installed kernel is back after the next restart.
 
-From test-75 on, `boot-full` fits the 96 MB `boot` partition, so it can also be flashed. Back up your stock `boot` first, try the image with `fastboot boot`, and flash only a build without the bring-up logger (test-76 on), which restarts normally:
+From test-83 on, `boot-full` can also be flashed: it carries the AVB footer the bootloader checks on the `boot` partition, signed with AOSP's test key (fine on an unlocked bootloader). Earlier images have no footer: flashed, they stop the phone in fastboot. The footer carries the stock boot's OS version and patch level (15, 2026-11-01, from OxygenOS 17.0.1.202), which the bootloader reports to the TEE; if your ROM's are different, stay with `fastboot boot` and open an issue. Back up your stock `boot` first and try the image with `fastboot boot` before flashing:
 
 ```bash
 fastboot flash boot boot-full-testNN.img

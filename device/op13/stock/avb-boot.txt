@@ -1,0 +1,9 @@
+# The stock boot image's AVB properties (scripts/build_bootimg.sh puts them in boot-full.img's hash
+# footer). The bootloader reports boot's OS version and patch level to the TEE (KeyMint): lower than
+# stock is a downgrade, higher turns going back to the stock boot into one, and either can cost the
+# lock screen credential and fingerprints. So these are the stock boot's own, as the active slot's
+# vbmeta records them (OxygenOS CPH2653_17.0.1.202, 2026-11-01 patch; read by walunt236 on a real
+# OnePlus 13, walunt236/op13_kernel_6.18 3fecb88). Boot's own: init_boot's differ (os_version 17).
+# Replace after a ROM update that changes them.
+os_version=15
+security_patch=2026-11-01
