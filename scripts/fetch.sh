@@ -4,7 +4,7 @@ set -e
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 cd "$ROOT"
 
-# path | url | revision
+# path | url | revision [| mirror: the same commit elsewhere, tried when url does not answer]
 INPUTS=(
 	# ACK android17-6.18-lts (6.18.67; before: 6.18.65, c22205f6c5bc; android17-6.18 at 6.18.32, ff4a6c3bb0f4)
 	"src/common|https://android.googlesource.com/kernel/common|3a182c7628ca5d85d08438b5772e0033a5a6b35a"
@@ -14,12 +14,14 @@ INPUTS=(
 	"src/mods8750|https://github.com/OnePlusOSS/android_kernel_modules_and_devicetree_oneplus_sm8750.git|d50b305f7da9e14715a25120a4ac7b1a4b8b97c3"
 	"src/mkbootimg|https://android.googlesource.com/platform/system/tools/mkbootimg|f5c284e8998dd8a085cf027bb518b6c2b84cf744"
 	# Qualcomm's touch-drivers techpack, which OnePlus' release leaves out (qts, st_fts, focaltech_fts,
-	# Qualcomm's goodix_ts and atmel_mxt_ts): tag LA.VENDOR.15.4.0.r1-21700-pakala.QSSI16.0 (SM8750)
-	"src/touch-drivers|https://git.codelinaro.org/clo/la/platform/vendor/opensource/touch-drivers.git|f76c4b66c30efea9b43a604143bbbec6b75089c4"
+	# Qualcomm's goodix_ts and atmel_mxt_ts): tag LA.VENDOR.15.4.0.r1-21700-pakala.QSSI16.0 (SM8750).
+# CodeLinaro was unreachable for hours (2026-12-10): the same commit is in a GitHub repository that
+# merged touch-drivers with its history (a commit id names its content, so it is the same tree)
+	"src/touch-drivers|https://git.codelinaro.org/clo/la/platform/vendor/opensource/touch-drivers.git|f76c4b66c30efea9b43a604143bbbec6b75089c4|https://github.com/Crisp-los/android_kernel_xiaomi_sm8750-modules.git"
 )
 
 fetch() {
-	local path=$1 url=$2 rev=$3
+	local path=$1 url=$2 rev=$3 mirror=$4
 	if [ -d "$path/.git" ] && git -C "$path" rev-parse -q --verify HEAD > /dev/null; then
 		echo "$path: present ($(git -C "$path" rev-parse --short HEAD))"
 		return
@@ -27,8 +29,14 @@ fetch() {
 	mkdir -p "$path"
 	git -C "$path" init -q
 	git -C "$path" remote add origin "$url" 2> /dev/null || true
-	git -C "$path" fetch -q --depth 1 --no-tags origin "$rev"
+	if [ -z "$mirror" ]; then
+		git -C "$path" fetch -q --depth 1 --no-tags origin "$rev"
+	elif ! timeout 90 git -C "$path" fetch -q --depth 1 --no-tags origin "$rev"; then
+		echo "$path: $url did not answer, from $mirror"
+		git -C "$path" fetch -q --depth 1 --no-tags "$mirror" "$rev"
+	fi
 	git -C "$path" -c advice.detachedHead=false checkout -q FETCH_HEAD
+	[ "$(git -C "$path" rev-parse HEAD)" = "$rev" ] || { echo "$path: got $(git -C "$path" rev-parse HEAD), not $rev"; exit 1; }
 	echo "$path: $(git -C "$path" rev-parse --short HEAD)"
 }
 
@@ -81,13 +89,36 @@ fetch_ksu() {
 fetch_ksu &
 ksu_pid=$!
 
+# NoMount (maxsteeel/nomount): KernelSU modules' files redirected in the VFS instead of mounted, built
+# in (tools/prep_common.sh: fs/nomount), at a pinned commit: master's latest when pinned (v2.3.1 and
+# one fix, 2026-11-21), the version its released module pairs with. Its whole history (blobless): its
+# Makefile reports `git rev-list --count HEAD` as the version.
+NOMOUNT_URL=https://github.com/maxsteeel/nomount.git
+NOMOUNT_REV=6849f00a342b80338fb4398765f75f014dbcd557
+fetch_nomount() {
+	local path=src/nomount
+	if [ "$(git -C "$path" rev-parse -q --verify HEAD 2> /dev/null)" = "$NOMOUNT_REV" ]; then
+		echo "$path: present ($(git -C "$path" rev-parse --short HEAD))"
+		return
+	fi
+	if [ ! -d "$path/.git" ]; then
+		git clone -q --filter=blob:none --no-checkout "$NOMOUNT_URL" "$path"
+	else
+		git -C "$path" fetch -q --tags --filter=blob:none origin
+	fi
+	git -C "$path" -c advice.detachedHead=false checkout -q "$NOMOUNT_REV"
+	echo "$path: $(git -C "$path" rev-parse --short HEAD) ($(git -C "$path" describe --tags))"
+}
+fetch_nomount &
+nomount_pid=$!
+
 pids=()
 for item in "${INPUTS[@]}"; do
-	IFS='|' read -r path url rev <<< "$item"
-	fetch "$path" "$url" "$rev" &
+	IFS='|' read -r path url rev mirror <<< "$item"
+	fetch "$path" "$url" "$rev" "$mirror" &
 	pids+=($!)
 done
-for p in "${pids[@]}" "$msm_pid" "$ksu_pid"; do wait "$p"; done
+for p in "${pids[@]}" "$msm_pid" "$ksu_pid" "$nomount_pid"; do wait "$p"; done
 
 # the reference's 6.18 SoC integration (6.12 -> 6.18 fixes, plus kalama, which sun does not use)
 SOC=src/soc

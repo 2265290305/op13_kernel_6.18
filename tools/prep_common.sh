@@ -13,6 +13,11 @@ REF=$ROOT/ref_8550/kernel-6.18
 # restarts and panics restart the phone as on the stock kernel (scripts/build_bootimg.sh).
 LOGGER=${OP13_LOGGER:-0}
 echo "logger: $([ "$LOGGER" = 1 ] && echo "built in (OP13_LOGGER=1)" || echo "off")"
+# The performance tuning (tools/perf_tune.py, perf/; from walunt236/op13_kernel_6.18): ADIOS, BBRv3,
+# the Oryon code generation, -O3 on the hot paths, AutoFDO, LZ4 with NEON, f2fs and
+# scheduler tunables -- with OP13_PERF=1, the default (the workflow's "perf" input)
+PERF=${OP13_PERF:-1}
+echo "performance tuning: $([ "$PERF" = 1 ] && echo "on (OP13_PERF=1)" || echo "off")"
 
 # display driver needs the DP/HDCP/HDMI helpers and the bridge connector built in
 KG=$C/init/Kconfig.gki
@@ -879,6 +884,58 @@ if ! grep -q 'COMMAND_LINE_SIZE	4096' $CL; then
 fi
 
 # KernelSU is not built in: the official one is a loadable module (scripts/build_ksu_lkm.sh)
+
+# f2fs: the tracepoints the OnePlus 13's io_metrics (oplus_bsp_storage_io_metrics) probes, exported --
+# ACK 6.18 exports none, its build failed at modpost and the OnePlus 15's copy, without the f2fs
+# metrics, was shipped (walunt236/op13_kernel_6.18, f522388)
+FS=$C/fs/f2fs/super.c
+if ! grep -q 'op13: io_metrics' $FS; then
+	python3 -I - "$FS" <<'PY2'
+import sys
+p = sys.argv[1]; t = open(p).read()
+a = "#undef CREATE_TRACE_POINTS\n"
+assert t.count(a) == 1, "f2fs super.c: anchor"
+open(p, "w").write(t.replace(a, a + "/* op13: io_metrics probes these from a module (tools/prep_common.sh) */\n" + "".join(
+    f"EXPORT_TRACEPOINT_SYMBOL_GPL({n});\n" for n in ("f2fs_issue_discard", "f2fs_gc_begin", "f2fs_gc_end",
+    "f2fs_write_checkpoint", "f2fs_sync_file_enter", "f2fs_sync_file_exit"))))
+PY2
+	echo "f2fs: io_metrics' tracepoints exported"
+fi
+
+# binder logs "ioctl %x %lx returned %d" for every ioctl that fails except with -EINTR; -EAGAIN is
+# how a non-blocking BINDER_WRITE_READ says there is no work (4928 lines in 42 minutes, all of them
+# c0306201 returning -11), and joins it. Every other error is logged as before
+# (walunt236/op13_kernel_6.18, e408d28)
+BD=$C/drivers/android/binder.c
+if ! grep -q 'op13: -EAGAIN is no error' $BD; then
+	python3 -I - "$BD" <<'PY2'
+import sys
+p = sys.argv[1]; t = open(p).read()
+a = "\tif (ret && ret != -EINTR)\n\t\tpr_info(\"%d:%d ioctl %x %lx returned %d\\n\", proc->pid, current->pid, cmd, arg, ret);\n"
+assert t.count(a) == 1, "binder.c: anchor"
+open(p, "w").write(t.replace(a, a.replace("ret != -EINTR)", "ret != -EINTR && ret != -EAGAIN)\t/* op13: -EAGAIN is no error (tools/prep_common.sh) */"), 1))
+PY2
+	echo "binder: -EAGAIN not logged as a failed ioctl"
+fi
+
+# NoMount built in (src/nomount, scripts/fetch.sh pins it) as fs/nomount, wired the way its
+# kernel/setup.sh does (a link, its Makefile line, its Kconfig in the file systems menu); CONFIG_NOMOUNT
+# in tools/config_gki.sh. The link keeps NoMount's own git tree, which its Makefile reads its version from
+NM_SRC=$ROOT/src/nomount/kernel/src
+[ -f "$NM_SRC/Kconfig" ] || { echo "NoMount: $NM_SRC missing (scripts/fetch.sh)"; exit 1; }
+ln -sfn ../../nomount/kernel/src "$C/fs/nomount"
+[ -f "$C/fs/nomount/Kconfig" ] || { echo "NoMount: fs/nomount link broken"; exit 1; }
+grep -q 'nomount/' "$C/fs/Makefile" || printf '\nobj-$(CONFIG_NOMOUNT) += nomount/\n' >> "$C/fs/Makefile"
+if ! grep -q 'source "fs/nomount/Kconfig"' "$C/fs/Kconfig"; then
+	# before the last endmenu (the file systems menu)
+	n=$(grep -n '^endmenu' "$C/fs/Kconfig" | tail -1 | cut -d: -f1)
+	sed -i "${n}i source \"fs/nomount/Kconfig\"" "$C/fs/Kconfig"
+fi
+[ "$(grep -c 'source "fs/nomount/Kconfig"' "$C/fs/Kconfig")" = 1 ] || { echo "NoMount: Kconfig edit failed"; exit 1; }
+echo "NoMount: $(git -C "$ROOT/src/nomount" describe --tags) as fs/nomount"
+
+# the performance tuning (above)
+[ "$PERF" = 1 ] && python3 -I "$ROOT/tools/perf_tune.py" "$C" "$ROOT/perf"
 
 # built-in initramfs (our module layer) unpacked after the bootloader's ramdisks, so it wins
 python3 -I - "$REF" "$C" <<'PY'

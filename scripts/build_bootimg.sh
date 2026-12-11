@@ -42,6 +42,8 @@ RAMOOPS="$RAMOOPS ramoops.console_pin=98304"
 # the console level to 1 and left only KERN_EMERG -- k618_load and oopses -- in the pstore log from
 # then on (test-15 to test-31: every driver and init message after 0.74 s was missing)
 BASE="printk.devkmsg=on log_buf_len=16M sysctl.kernel.panic_on_oops=0 panic=5 initcall_blacklist=qcom_geni_serial_init android_arch_task_struct_size=1024 sched_proxy_exec=0 erofs.reserved_pages=64 restrict_cma_redirect=false sysctl.kernel.sched_util_clamp_min_rt_default=0"
+# the performance tuning (OP13_PERF=1): hardware-tag KASAN and the usercopy checks off at boot
+if [ "${OP13_PERF:-1}" = 1 ]; then BASE="$BASE kasan=off hardened_usercopy=off"; fi
 [ "$LOGGER" = 1 ] && BASE="$BASE $RAMOOPS"
 # With the logger (FULL, below): op13_deadline=60 -- no zygote after 60 s logs the boot's blocked
 # tasks (tools/prep_common.sh). panic=0 (after BASE's
@@ -106,6 +108,11 @@ done
 # stock kernel: its own ramoops (pstore) and crash-dump setting
 DROP="governor_msm_adreno_tz governor_gpubw_mon"
 [ "$LOGGER" = 1 ] && DROP="$DROP qcom-dload-mode qcom_dynamic_ramoops"
+# And oplus_bsp_memleak_detect, a debug module: the OnePlus 13's does not build on 6.18 (mm/slab.h
+# internals), and the OnePlus 15's carries 6.12 copies of the slab allocator's structures (which 6.18
+# changed: sheaves, barn) and hooks kmalloc_slab when it loads (kmalloc_debug=1): slab corruption.
+# Nothing depends on it (walunt236/op13_kernel_6.18, 53d169b)
+DROP="$DROP oplus_bsp_memleak_detect"
 for d in $DROP; do rm -f "$K/$d.ko"; done
 # modules the boot cannot do without: a techpack that failed to link leaves them out without stopping
 # its build (test-26 lost securemsm and msm_drm that way, and with them KeyMint and the display);
@@ -202,7 +209,7 @@ relink() {	# relink <initramfs> <image>
 	"$C/scripts/config" --file "$O/.config" --set-str INITRAMFS_SOURCE "$1" -d INITRAMFS_FORCE \
 		-e RD_ZSTD -e INITRAMFS_COMPRESSION_ZSTD
 	"${KMAKE[@]}" olddefconfig > /dev/null
-	"${KMAKE[@]}" -j"$J" Image > "$B/relink.log" 2>&1 || { tail -30 "$B/relink.log"; exit 1; }
+	"${KMAKE[@]}" "${AFDO[@]}" -j"$J" Image > "$B/relink.log" 2>&1 || { tail -30 "$B/relink.log"; exit 1; }
 	# the exports and their CRCs must stay what the modules were built against
 	cmp -s <(awk -F'\t' '$3 == "vmlinux"' "$B/Module.symvers.before" | sort) <(sort "$O/vmlinux.symvers") \
 		|| { echo "build_bootimg: the relinked kernel's exports differ from the modules' build"; exit 1; }
