@@ -2,7 +2,7 @@
 
 A port of Google's Android Common Kernel **6.18** to the **OnePlus 13** (Snapdragon 8 Elite, SM8750 / `sun`), with all of the phone's vendor drivers rebuilt for 6.18.
 
-**Status:** boots to ColorOS 16 and 17 with everything tested working. Latest build: **test-81** (2026-12-11) on 6.18.67, with the performance tuning, NoMount and the official KernelSU; one known issue (below). It can be flashed as well as run with `fastboot boot`. Builds are test releases.
+**Status:** boots to ColorOS 16 and 17 with everything tested working. Latest build: **test-81** (2026-12-11) on 6.18.67, with the performance tuning, NoMount and the official KernelSU; no known issues. It can be flashed as well as run with `fastboot boot`. Builds are test releases.
 
 | | |
 |:--|:--|
@@ -32,8 +32,7 @@ Everything below works on test-81.
 
 ## Known issues
 
-- **Mobile network can drop after about a day:** after more than about 24 hours powered on, the SIM sometimes loses its network until the phone restarts (reported on ColorOS 17, test-78 and earlier). The stock 6.6 kernel doesn't do this, so it's this kernel's. The cause isn't known yet: if it happens to you, save the logs from [Reporting problems](#reporting-problems) **before** restarting (a restart clears them) and open an issue.
-- **ColorOS' HMBird manager restarts in a loop (ColorOS 17):** ColorOS starts `oplusHmbirdBpfManager` on any 6.18 kernel (its `system_ext` init script), but the OnePlus 13's ROM doesn't have the plugin it then needs (`libhmbirdm.so`, the `vendor.oplus.hmbird` APEX), so it exits and init restarts it every few seconds. On the stock 6.6 kernel it never starts. It's ColorOS' and can't be fixed from the kernel; nothing else is affected.
+None known on test-81.
 
 Each release's notes list what changed and anything known to be broken in that build.
 
