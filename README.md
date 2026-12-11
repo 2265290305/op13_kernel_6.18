@@ -26,7 +26,7 @@ Everything below works on test-78, on ColorOS 16 and 17.
 - **GEAS** — OnePlus' frame-aware performance controller for games, with its DDR and LLCC voting in the SoC's `bwmon` and `memlat` and its tuning files in `/proc/sys/geas`
 - **Memory** — OnePlus' hybridswap and zram tuning, and the UX memory pool (`uxmem_opt`) ColorOS 17 uses
 - **Battery and heat** — the phone suspends normally; testers report good standby drain and no overheating
-- **Performance tuning** (from test-79 on) — the ADIOS I/O scheduler, BBRv3, code tuned for the Oryon cores with ThinLTO and AutoFDO, faster LZ4, and f2fs, memory and scheduler tunables ([below](#performance-tuning))
+- **Performance tuning** (from test-79 on) — the ADIOS I/O scheduler, BBRv3, code tuned for the Oryon cores with AutoFDO, faster LZ4, and f2fs, memory and scheduler tunables ([below](#performance-tuning))
 - **Meta modules** (from test-79 on) — tmpfs has extended attributes and ACLs, which KernelSU meta modules build their overlays on
 - **Root** — official KernelSU, as a module built for this kernel (`android17-6.18_kernelsu.ko` in each release); KernelSU modules work as on any GKI kernel
 
@@ -103,14 +103,14 @@ From test-79 on, the kernel is built with the performance tuning from [walunt236
 
 | Area | What changes |
 |:--|:--|
-| Code generation | Tuned for the Oryon cores (`-mtune=oryon-1`, ARMv8.6), `-O3` on the kernel's hot paths (scheduler, memory, f2fs, networking, binder, locking) and on 17 vendor drivers (WALT, GPU, display, mobile data, Wi-Fi, touch), ThinLTO, AutoFDO with a profile recorded on a OnePlus 13, 16-byte function alignment |
+| Code generation | Tuned for the Oryon cores (`-mtune=oryon-1`, ARMv8.6), `-O3` on the kernel's hot paths (scheduler, memory, f2fs, networking, binder, locking) and on 17 vendor drivers (WALT, GPU, display, mobile data, Wi-Fi, touch), AutoFDO with a profile recorded on a OnePlus 13, 16-byte function alignment |
 | Storage | [ADIOS](https://github.com/firelzrd/adios) as the default I/O scheduler; f2fs with ATGC, merged background GC and shorter urgent-GC sleeps; LZ4 decompression with NEON (EROFS, zram) |
 | Network | BBRv3 with `fq` as the default TCP congestion control |
 | Memory | zram with lz4 (lz4hc for recompression), DAMON reclaim, a lower dentry-cache pressure |
 | Scheduling | 6.18's lazy preemption, `NEXT_BUDDY` and `LB_MIN`, lazy RCU callbacks off the busy CPUs, power-efficient workqueues |
 | Overhead | Debug and hardening options with a cost on hot paths off (UBSAN, `FORTIFY_SOURCE`, list hardening, KFENCE sampling, `init_on_alloc`, page shuffling, the usercopy checks), a larger SELinux access cache, other CPUs' errata, and subsystems nothing on the phone loads |
 
-Left out from the fork: lazy IOMMU flushing (the stock kernel flushes strictly, and mobile data runs through the SMMU), NoMount, the LZ4-compressed driver layer (zstd keeps `boot-full` well inside the 96 MB partition), its removal of ~40 drivers the stock kernel loads (Wi-Fi and mobile data failed with it, [#2](https://github.com/palazik/op13_kernel_6.18/issues/2)), and its build and CI changes. Its ADIOS and BBRv3 patches are rebased onto 6.18.67. tmpfs extended attributes aren't part of the tuning: every build has them.
+Left out from the fork: ThinLTO (its links ran GitHub's 16 GB runner out of memory twice; module symbol versions stay on with it gone), lazy IOMMU flushing (the stock kernel flushes strictly, and mobile data runs through the SMMU), NoMount, the LZ4-compressed driver layer (zstd keeps `boot-full` well inside the 96 MB partition), its removal of ~40 drivers the stock kernel loads (Wi-Fi and mobile data failed with it, [#2](https://github.com/palazik/op13_kernel_6.18/issues/2)), and its build and CI changes. Its ADIOS and BBRv3 patches are rebased onto 6.18.67. tmpfs extended attributes aren't part of the tuning: every build has them.
 
 ### Notable fixes
 
