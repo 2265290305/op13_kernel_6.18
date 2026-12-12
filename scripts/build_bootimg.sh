@@ -205,21 +205,10 @@ python3 "$ROOT/src/mkbootimg/mkbootimg.py" --header_version 4 --kernel "$O/arch/
 # 96 MB boot partition -- it booted with fastboot boot, but could not be flashed. From
 # JlANBA/op13_kernel_6.18 (5bfd0de)
 BOOT_PART=$((96 * 1024 * 1024))
-# The command line built into the kernel too (CONFIG_CMDLINE, after gki_defconfig's own; the kernel
-# puts the bootloader's after it, CMDLINE_EXTEND), not only in the image's header: from the flashed
-# partition the phone booted without it -- stuck at the ColorOS logo, then recovery (test-83) --
-# while with fastboot boot it had it. JlANBA/op13_kernel_6.18 builds it in so and flashes the image;
-# the header keeps it as well, as there.
-GKI_CMDLINE=$(sed -n 's/^CONFIG_CMDLINE="\(.*\)"$/\1/p' "$O/.config")
-GKI_CMDLINE=${GKI_CMDLINE%" $CMDLINE"}	# a run stopped before the restore below
-[[ "$GKI_CMDLINE" == *kvm-arm.mode=protected*bootconfig* ]] \
-	|| { echo "build_bootimg: gki_defconfig's command line is gone: $GKI_CMDLINE"; exit 1; }
 relink() {	# relink <initramfs> <image>
 	"$C/scripts/config" --file "$O/.config" --set-str INITRAMFS_SOURCE "$1" -d INITRAMFS_FORCE \
-		-e RD_ZSTD -e INITRAMFS_COMPRESSION_ZSTD --set-str CMDLINE "$GKI_CMDLINE $CMDLINE"
+		-e RD_ZSTD -e INITRAMFS_COMPRESSION_ZSTD
 	"${KMAKE[@]}" olddefconfig > /dev/null
-	grep -qxF "CONFIG_CMDLINE=\"$GKI_CMDLINE $CMDLINE\"" "$O/.config" \
-		|| { echo "build_bootimg: the command line did not go into the kernel"; exit 1; }
 	"${KMAKE[@]}" "${AFDO[@]}" -j"$J" Image > "$B/relink.log" 2>&1 || { tail -30 "$B/relink.log"; exit 1; }
 	# the exports and their CRCs must stay what the modules were built against
 	cmp -s <(awk -F'\t' '$3 == "vmlinux"' "$B/Module.symvers.before" | sort) <(sort "$O/vmlinux.symvers") \
@@ -275,7 +264,7 @@ relink "$B/initramfs.cpio" "$B/boot.img"
 avb_footer "$B/boot-full.img"
 avb_footer "$B/boot.img"
 # back to a kernel without the layer, so the next module build sees the configuration it expects
-"$C/scripts/config" --file "$O/.config" --set-str INITRAMFS_SOURCE "" --set-str CMDLINE "$GKI_CMDLINE"
+"$C/scripts/config" --file "$O/.config" --set-str INITRAMFS_SOURCE ""
 "${KMAKE[@]}" olddefconfig > /dev/null
 echo "build_bootimg: $REL, $(ls "$T"/rd/lib/modules/*.ko | wc -l) modules in the layer"
 ls -la "$B/boot.img" | awk '{print "build_bootimg: boot.img", $5, "bytes"}'
