@@ -47,13 +47,7 @@ fastboot boot boot-full-testNN.img
 
 Using `fastboot boot` is recommended: it runs the kernel once from RAM, and your installed kernel is back after the next restart.
 
-From test-83 on, `boot-full` can also be flashed: it carries the AVB footer the bootloader checks on the `boot` partition, signed with AOSP's test key (fine on an unlocked bootloader). Earlier images have no footer: flashed, they stop the phone in fastboot. The footer carries nothing ROM-specific, so the same image fits any ROM. Back up your stock `boot` first and try the image with `fastboot boot` before flashing:
-
-```bash
-fastboot flash boot boot-full-testNN.img
-```
-
-To go back, flash your stock `boot`.
+Don't flash the image yet. From test-83 on it passes the bootloader's check (it has the AVB footer `boot` needs), but a flashed kernel stops at the ColorOS logo and the phone restarts into recovery. Earlier images don't get that far: flashed, they stop in fastboot. If you flashed one, flash your stock `boot` back.
 
 ### Root (KernelSU)
 
