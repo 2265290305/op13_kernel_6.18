@@ -235,12 +235,11 @@ relink() {	# relink <initramfs> <image>
 # The AVB hash footer, as on the stock boot image: the image padded to the whole partition, then its
 # vbmeta (a hash descriptor and boot's properties) and the footer at the partition's end. Without it,
 # a flashed image is refused and the phone stops in fastboot (`fastboot boot` does not verify the
-# partition, so it booted). Signed with AOSP's test key: an unlocked bootloader accepts any key.
-# No properties (os_version, security_patch): those the bootloader reports for boot come from the
-# stock vbmeta partition, which holds boot's descriptor and which flashing boot leaves alone; and
-# every `fastboot boot` ran an image without them. Values of one ROM would tie the image to it: so it
-# fits every ROM. avbtool pinned (avbtool 1.3.0) and checked, as walunt236/op13_kernel_6.18
-# (opt/pack_avb.sh) packs his flashable image.
+# partition, so it booted). Signed with AOSP's test key: an unlocked bootloader accepts any key. The
+# properties are the stock boot's (device/op13/stock/avb-boot.txt): the bootloader reports a flashed
+# boot's to the TEE, and without them the kernel stopped at the logo and restarted into recovery.
+# avbtool pinned (avbtool 1.3.0) and checked, as walunt236/op13_kernel_6.18 (opt/pack_avb.sh) packs
+# his flashable image, with the same properties.
 AVB_REV=761178607206f4cb2af79ed9eec52d8cbd814adb
 AVB=$B/avb
 mkdir -p "$AVB"
@@ -253,13 +252,23 @@ avb_get() {	# avb_get <path in platform/external/avb> <sha256> <out>
 }
 avb_get avbtool.py e5a664a38db623da00f080219bc0ee60a640a9dc4a872803616fae4938ac749b "$AVB/avbtool.py"
 avb_get test/data/testkey_rsa4096.pem 6a224754880a57ab9cbd308267cd157d94cf05a1c8cb851aec4090e045d24121 "$AVB/testkey_rsa4096.pem"
+avb_prop() { sed -n "s/^$1=//p" "$ST/avb-boot.txt"; }
+AVB_OSV=$(avb_prop os_version); AVB_SPL=$(avb_prop security_patch); AVB_FP=$(avb_prop fingerprint)
+[[ "$AVB_OSV" =~ ^[0-9]+(\.[0-9]+){0,2}$ && "$AVB_SPL" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ && "$AVB_FP" =~ ^[^[:space:]]+/[^[:space:]]+:[^[:space:]]+$ ]] \
+	|| { echo "build_bootimg: device/op13/stock/avb-boot.txt: os_version '$AVB_OSV', security_patch '$AVB_SPL', fingerprint '$AVB_FP'"; exit 1; }
 avb_footer() {	# avb_footer <image>
 	python3 -I "$AVB/avbtool.py" add_hash_footer --image "$1" --partition_size "$BOOT_PART" \
-		--partition_name boot --algorithm SHA256_RSA4096 --key "$AVB/testkey_rsa4096.pem"
+		--partition_name boot --algorithm SHA256_RSA4096 --key "$AVB/testkey_rsa4096.pem" \
+		--prop "com.android.build.boot.os_version:$AVB_OSV" \
+		--prop "com.android.build.boot.fingerprint:$AVB_FP" \
+		--prop "com.android.build.boot.security_patch:$AVB_SPL"
 	python3 -I "$AVB/avbtool.py" info_image --image "$1" > "$1.avb.txt"
 	grep -q "Image size: *$BOOT_PART bytes" "$1.avb.txt" && grep -q "Partition Name: *boot" "$1.avb.txt" \
+		&& grep -qF "com.android.build.boot.os_version -> '$AVB_OSV'" "$1.avb.txt" \
+		&& grep -qF "com.android.build.boot.fingerprint -> '$AVB_FP'" "$1.avb.txt" \
+		&& grep -qF "com.android.build.boot.security_patch -> '$AVB_SPL'" "$1.avb.txt" \
 		&& [ "$(stat -c %s "$1")" = "$BOOT_PART" ] || { echo "build_bootimg: $(basename "$1"): no AVB footer"; cat "$1.avb.txt"; exit 1; }
-	echo "build_bootimg: $(basename "$1"): AVB footer (boot, no ROM properties)"
+	echo "build_bootimg: $(basename "$1"): AVB footer (boot, os_version $AVB_OSV, security_patch $AVB_SPL)"
 }
 relink "$B/initramfs-full.cpio" "$B/boot-full.img"
 relink "$B/initramfs.cpio" "$B/boot.img"
