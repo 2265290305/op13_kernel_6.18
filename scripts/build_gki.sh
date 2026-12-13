@@ -13,6 +13,13 @@ start=$(date +%s)
 	echo "build_gki: FAILED after $(( $(date +%s) - start )) s"
 	exit 1
 }
+# External drivers resolve these helpers by name. Catch missing implementations before packaging.
+for symbol in __fortify_panic __list_add_valid_or_report __list_del_entry_valid_or_report __rcu_read_lock __rcu_read_unlock; do
+	grep -qE "[[:space:]][Tt][[:space:]]+$symbol$" "$O/System.map" || {
+		echo "build_gki: required driver symbol missing: $symbol"
+		exit 1
+	}
+done
 rm -rf "$ROOT/out/gki-staging"
 "${KMAKE[@]}" INSTALL_MOD_PATH="$ROOT/out/gki-staging" INSTALL_MOD_STRIP=1 modules_install > /dev/null
 # the build/ and source/ links lead back into the tree (the artifact upload would follow them)
