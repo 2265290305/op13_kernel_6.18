@@ -33,6 +33,17 @@ T = os.path.abspath(args[0])
 # directory), and the Bazel definitions build the copy, so each one is fixed, each with its anchor
 # exactly once
 FIXES = [
+    # Wi-Fi: lim_match_link_info compares MAC addresses from two fixed-size
+    # arrays. Reject invalid link counts before either loop indexes the arrays.
+    (
+        "vendor/qcom/opensource/wlan/qcacld-3.0/core/mac/src/pe/lim/lim_api.c",
+        "\tml_partner_info = session_entry->lim_join_req->partner_info;\n",
+        "\tml_partner_info = session_entry->lim_join_req->partner_info;\n"
+        "\tif (partner_info.num_partner_links > ARRAY_SIZE(partner_info.partner_link_info) ||\n"
+        "\t    ml_partner_info.num_partner_links > ARRAY_SIZE(ml_partner_info.partner_link_info))\n"
+        "\t\treturn QDF_STATUS_E_PROTO;\n\n",
+        "ml_partner_info.num_partner_links > ARRAY_SIZE(ml_partner_info.partner_link_info)",
+    ),
     # the charger's plc made /proc/charger/plc at probe with proc_mkdir("charger/plc", NULL), while
     # /proc/charger is oplus_chg_comm.c's. On 6.18 plc probes first: __xlate_proc_name warned "name
     # 'charger/plc'" and the entry was not made anyway. Without /proc/charger it now logs a line and
